@@ -212,10 +212,17 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
         (left_block_x, block_y, left_block_x + block_w, block_y + block_h),
         radius=10, fill=(34, 37, 42), outline=(75, 80, 88), width=2
     )
-    draw.text((left_block_x + block_w // 2, block_y + 7), "IP",
-              font=font(12, True), fill=MUTED, anchor="mt")
-    draw.text((left_block_x + block_w // 2, block_y + 28), number(ip),
-              font=font(25, True), fill=WHITE, anchor="mt")
+    ip_label = number(ip)
+    ip_font = font(25, True)
+    ip_label_font = font(12, True)
+    ip_value_width = draw.textbbox((0, 0), ip_label, font=ip_font)[2]
+    ip_group_width = 22 + 8 + ip_value_width
+    ip_group_x = left_block_x + (block_w - ip_group_width) // 2
+    ip_center_y = block_y + block_h // 2
+    draw.text((ip_group_x, ip_center_y), "IP",
+              font=ip_label_font, fill=MUTED, anchor="lm")
+    draw.text((ip_group_x + 30, ip_center_y), ip_label,
+              font=ip_font, fill=WHITE, anchor="lm")
 
     draw.rounded_rectangle(
         (right_block_x, block_y, right_block_x + block_w, block_y + block_h),
