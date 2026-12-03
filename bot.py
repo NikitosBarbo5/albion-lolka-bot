@@ -39,8 +39,9 @@ def get_json(url):
 
 
 def get_event_pages(url, known_ids, max_pages=20):
-    """Загружает новые события страницами, пока не встретит уже известное."""
+    """Загружает только события за текущие сутки, пока не встретит старые."""
     known_ids = {str(x) for x in known_ids}
+    today = time.strftime("%Y-%m-%d", time.gmtime())
     collected = []
 
     for page in range(max_pages):
@@ -58,6 +59,16 @@ def get_event_pages(url, known_ids, max_pages=20):
             event_id = str(event.get("EventId", ""))
             if not event_id:
                 continue
+
+            # Albion TimeStamp is UTC ISO-8601. Never backfill events from
+            # previous days, even if the saved state contains old IDs.
+            event_day = str(event.get("TimeStamp") or "")[:10]
+            if event_day and event_day < today:
+                stop = True
+                break
+            if event_day != today:
+                continue
+
             if event_id in known_ids:
                 stop = True
                 break
