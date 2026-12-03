@@ -200,11 +200,12 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
         if isinstance(item, dict) and item_type(item)
     )
     footer_y = start_y + 4*row_step + 10
-    draw.text((x+panel_width//2, footer_y), f"IP  {number(ip)}",
-              font=font(23, True), fill=WHITE, anchor="mt")
-    draw.text((x+panel_width//2, footer_y+36),
-              f"ЦЕНА СБОРКИ  {compact(price) if price else '—'}",
-              font=font(17, True), fill=GOLD, anchor="mt")
+    # Keep IP and build value on one horizontal line.
+    draw.text((x + panel_width*0.27, footer_y+8), f"IP  {number(ip)}",
+              font=font(21, True), fill=WHITE, anchor="mt")
+    draw.text((x + panel_width*0.73, footer_y+8),
+              f"СБОРКА  {compact(price) if price else '—'}",
+              font=font(16, True), fill=GOLD, anchor="mt")
 
 def get_participants(event):
     result = []
