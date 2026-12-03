@@ -345,6 +345,10 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
     draw.line((575, top_y+22, 575, top_y+top_h-22), fill=BORDER, width=2)
     draw.line((1225, top_y+22, 1225, top_y+top_h-22), fill=BORDER, width=2)
 
+    is_kill = event_is_kill(event, guild_name, outcome)
+    result_label = "УБИЙСТВО" if is_kill else "СМЕРТЬ"
+    result_color = GREEN if is_kill else RED
+
     # Very subtle watermark in the center panel: crossed swords for a kill,
     # skull for a death. Composite it before text so all information stays clear.
     watermark = Image.new("RGBA", (WIDTH, height), (0, 0, 0, 0))
@@ -376,9 +380,6 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
     draw_gear_panel(image, draw, victim, 1240, top_y+12, 525, "victim", prices)
 
     cx = 900
-    is_kill = event_is_kill(event, guild_name, outcome)
-    result_label = "УБИЙСТВО" if is_kill else "СМЕРТЬ"
-    result_color = GREEN if is_kill else RED
     draw.text((cx, top_y+76), result_label, font=font(40, True),
               fill=result_color, anchor="mm")
     # Kill events do not expose the character's currency balance.
