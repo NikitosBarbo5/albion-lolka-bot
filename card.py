@@ -200,12 +200,38 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
         if isinstance(item, dict) and item_type(item)
     )
     footer_y = start_y + 4*row_step + 10
-    # Keep IP and build value on one horizontal line.
-    draw.text((x + panel_width*0.27, footer_y+8), f"IP  {number(ip)}",
-              font=font(21, True), fill=WHITE, anchor="mt")
-    draw.text((x + panel_width*0.73, footer_y+8),
-              f"СБОРКА  {compact(price) if price else '—'}",
-              font=font(16, True), fill=GOLD, anchor="mt")
+    # Two compact stat blocks, aligned side by side at the panel footer.
+    block_y = footer_y
+    block_h = 58
+    block_gap = 12
+    block_w = (panel_width - 44 - block_gap) // 2
+    left_block_x = x + 22
+    right_block_x = left_block_x + block_w + block_gap
+
+    draw.rounded_rectangle(
+        (left_block_x, block_y, left_block_x + block_w, block_y + block_h),
+        radius=10, fill=(34, 37, 42), outline=(75, 80, 88), width=2
+    )
+    draw.text((left_block_x + 14, block_y + 8), "IP",
+              font=font(12, True), fill=MUTED, anchor="lt")
+    draw.text((left_block_x + block_w - 14, block_y + 7), number(ip),
+              font=font(27, True), fill=WHITE, anchor="rt")
+
+    draw.rounded_rectangle(
+        (right_block_x, block_y, right_block_x + block_w, block_y + block_h),
+        radius=10, fill=(38, 36, 29), outline=(112, 94, 58), width=2
+    )
+    # Albion-style silver coin mark.
+    coin_x, coin_y = right_block_x + 25, block_y + block_h // 2
+    draw.ellipse((coin_x-16, coin_y-16, coin_x+16, coin_y+16),
+                 fill=(158, 165, 174), outline=(222, 225, 229), width=2)
+    draw.ellipse((coin_x-10, coin_y-10, coin_x+10, coin_y+10),
+                 fill=(111, 120, 132), outline=(205, 210, 216), width=2)
+    draw.text((coin_x, coin_y-1), "S", font=font(16, True),
+              fill=(235, 237, 240), anchor="mm")
+    draw.text((right_block_x + 49, block_y + block_h // 2),
+              compact(price) if price else "—",
+              font=font(25, True), fill=GOLD, anchor="lm")
 
 def get_participants(event):
     result = []
