@@ -4,15 +4,17 @@ import urllib.request
 from datetime import datetime
 from PIL import Image, ImageDraw, ImageFont
 
-# Wide layout leaves room for large, game-like inventory slots.
 WIDTH = 1800
-BG = (17, 18, 20)
-PANEL = (27, 29, 33)
-MUTED = (155, 158, 165)
+BG = (18, 19, 22)
+PANEL = (29, 31, 35)
+PANEL_ALT = (24, 26, 29)
+BORDER = (67, 70, 76)
+MUTED = (151, 155, 163)
 GOLD = (218, 183, 104)
-RED = (190, 92, 92)
-GREEN = (164, 196, 105)
+RED = (203, 104, 100)
+GREEN = (153, 190, 113)
 WHITE = (239, 239, 237)
+SLOT = (37, 40, 45)
 
 def font(size, bold=False):
     paths = [
@@ -26,228 +28,283 @@ def font(size, bold=False):
             pass
     return ImageFont.load_default()
 
-def short_number(value):
+def number(value):
+    try:
+        return f"{int(float(value or 0)):,}".replace(",", " ")
+    except (TypeError, ValueError):
+        return "—"
+
+def compact(value):
     try:
         value = float(value or 0)
     except (TypeError, ValueError):
         return "—"
     if value >= 1_000_000:
-        return f"{value / 1_000_000:.2f}M"
+        return f"{value / 1_000_000:.2f}M".rstrip("0").rstrip(".")
     if value >= 1_000:
-        return f"{value / 1_000:.1f}K"
-    return f"{value:,.0f}".replace(",", " ")
+        return f"{value / 1_000:.0f}K"
+    return number(value)
 
-def item_label(item):
-    name = item.get("Type") or item.get("type") or "Предмет"
-    count = item.get("Count", item.get("count", 1)) or 1
-    return f"{name} ×{count}" if count and count != 1 else str(name)
-
-def item_icon(item, size=92):
+def item_type(item):
     if not isinstance(item, dict):
         return None
-    item_type = item.get("Type") or item.get("type")
-    if not item_type:
+    return item.get("Type") or item.get("type")
+
+def item_icon(item, size=104):
+    kind = item_type(item)
+    if not kind:
         return None
     quality = item.get("Quality") or item.get("quality")
-    url = "https://render.albiononline.com/v1/item/" + urllib.parse.quote(str(item_type), safe="@_")
-    params = {}
+    url = "https://render.albiononline.com/v1/item/" + urllib.parse.quote(str(kind), safe="@_")
     if quality:
-        params["quality"] = str(quality)
-    if params:
-        url += "?" + urllib.parse.urlencode(params)
+        url += "?" + urllib.parse.urlencode({"quality": quality})
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Albion-Lolka-Bot"})
-        with urllib.request.urlopen(req, timeout=10) as response:
+        with urllib.request.urlopen(req, timeout=8) as response:
             icon = Image.open(io.BytesIO(response.read())).convert("RGBA")
         icon.thumbnail((size, size))
         return icon
     except Exception as error:
-        print(f"Не удалось загрузить иконку {item_type}: {error}")
+        print(f"Не удалось загрузить иконку {kind}: {error}")
         return None
 
-def draw_item(draw, image, x, y, item, size=96):
-    # Square slot similar to the in-game inventory, with a clear border.
-    draw.rounded_rectangle(
-        (x, y, x + size, y + size), radius=10,
-        fill=(35, 38, 43), outline=(91, 96, 105), width=3
-    )
+def draw_slot(image, draw, x, y, item, size=112, show_price=True):
+    draw.rounded_rectangle((x, y, x + size, y + size), radius=7,
+                           fill=SLOT, outline=(91, 94, 101), width=2)
     icon = item_icon(item, size - 8)
     if icon:
         image.alpha_composite(icon, (x + (size-icon.width)//2, y + (size-icon.height)//2))
     else:
-        draw.text((x + size//2, y + size//2), "?", font=font(30, True), fill=GOLD, anchor="mm")
-    count = (item or {}).get("Count", 1)
-    if count and count > 1:
-        badge_w = max(30, 14 + len(str(count))*15)
-        draw.rounded_rectangle(
-            (x + size - badge_w - 3, y + size - 29, x + size - 3, y + size - 3),
-            radius=5, fill=(8, 9, 11), outline=(100, 103, 109), width=1
-        )
-        draw.text((x + size - badge_w//2 - 3, y + size - 16), str(count),
-                  font=font(16, True), fill=WHITE, anchor="mm")
+        draw.text((x + size//2, y + size//2), "—", font=font(30, True),
+                  fill=MUTED, anchor="mm")
+    quality = (item or {}).get("Quality") or (item or {}).get("quality")
+    quality_names = {1: "I", 2: "II", 3: "III", 4: "IV", 5: "V"}
+    if quality:
+        try:
+            q = quality_names.get(int(quality), str(quality))
+            draw.rounded_rectangle((x+4, y+4, x+34, y+27), radius=4, fill=(8, 9, 11))
+            draw.text((x+19, y+15), q, font=font(13, True), fill=WHITE, anchor="mm")
+        except (TypeError, ValueError):
+            pass
+    count = (item or {}).get("Count", 1) or 1
+    if count > 1:
+        draw.rounded_rectangle((x+size-42, y+size-27, x+size-4, y+size-4),
+                               radius=4, fill=(8, 9, 11))
+        draw.text((x+size-23, y+size-15), str(count), font=font(13, True),
+                  fill=WHITE, anchor="mm")
+    price = (item or {}).get("MarketValue") or (item or {}).get("EstimatedPrice") or (item or {}).get("Price")
+    if show_price and price:
+        label = compact(price)
+        draw.rounded_rectangle((x+2, y+size-25, x+size-2, y+size-2),
+                               radius=3, fill=(8, 9, 11))
+        draw.text((x+size//2, y+size-14), label, font=font(13, True),
+                  fill=GOLD, anchor="mm")
 
-def get_gear(player):
+# Stable paper-doll positions: empty slots stay empty, so equipment never shifts.
+GEAR_POSITIONS = {
+    "Head": (1, 0), "MainHand": (0, 1), "Armor": (1, 1), "OffHand": (2, 1),
+    "Bag": (0, 2), "Shoes": (1, 2), "Cape": (2, 2),
+    "Potion": (0, 3), "Mount": (1, 3), "Food": (2, 3),
+}
+GEAR_LABELS = {
+    "Head": "ГОЛОВА", "MainHand": "ОРУЖИЕ", "Armor": "БРОНЯ",
+    "OffHand": "ЛЕВАЯ РУКА", "Bag": "СУМКА", "Shoes": "ОБУВЬ",
+    "Cape": "ПЛАЩ", "Potion": "ЗЕЛЬЕ", "Mount": "Т/С", "Food": "ЕДА",
+}
+
+def gear_value(player):
+    total = 0
     equipment = player.get("Equipment") or {}
-    # Positions imitate the character equipment arrangement in Albion.
-    slots = [
-        ("Head", 1, 0), ("MainHand", 0, 1), ("Armor", 1, 1),
-        ("OffHand", 2, 1), ("Shoes", 1, 2), ("Bag", 0, 3),
-        ("Mount", 1, 3), ("Cape", 2, 3), ("Potion", 0, 4), ("Food", 2, 4)
-    ]
-    return [(name, equipment.get(name), col, row) for name, col, row in slots if equipment.get(name)]
+    for item in equipment.values():
+        if isinstance(item, dict):
+            price = item.get("MarketValue") or item.get("EstimatedPrice") or item.get("Price") or 0
+            try:
+                total += float(price)
+            except (TypeError, ValueError):
+                pass
+    return total
+
+def draw_gear_panel(image, draw, player, x, y, panel_width, side):
+    accent = RED if side == "victim" else GREEN
+    name = player.get("Name") or "Неизвестный игрок"
+    guild = player.get("GuildName") or "Без гильдии"
+    alliance = player.get("AllianceName") or ""
+    title = f"{name}"
+    draw.text((x + panel_width//2, y+10), title, font=font(30, True),
+              fill=accent, anchor="mt")
+    guild_text = f"[{alliance}] {guild}" if alliance else guild
+    draw.text((x + panel_width//2, y+52), guild_text, font=font(17),
+              fill=MUTED, anchor="mt")
+
+    cell, gap = 112, 12
+    grid_w = 3*cell + 2*gap
+    start_x = x + (panel_width-grid_w)//2
+    start_y = y + 92
+    equipment = player.get("Equipment") or {}
+    for slot, (col, row) in GEAR_POSITIONS.items():
+        sx = start_x + col*(cell+gap)
+        sy = start_y + row*(cell+gap)
+        item = equipment.get(slot)
+        if item:
+            draw_slot(image, draw, sx, sy, item, cell, show_price=False)
+        else:
+            draw.rounded_rectangle((sx, sy, sx+cell, sy+cell), radius=7,
+                                   fill=(27, 29, 33), outline=(51, 54, 60), width=1)
+        draw.text((sx+cell//2, sy+cell+2), GEAR_LABELS[slot],
+                  font=font(10, True), fill=MUTED, anchor="mt")
+
+    ip = player.get("AverageItemPower") or 0
+    price = gear_value(player)
+    footer_y = start_y + 4*(cell+gap) + 10
+    draw.text((x+panel_width//2, footer_y), f"IP  {number(ip)}",
+              font=font(23, True), fill=WHITE, anchor="mt")
+    draw.text((x+panel_width//2, footer_y+36),
+              f"ЦЕНА СБОРКИ  {compact(price) if price else '—'}",
+              font=font(17, True), fill=GOLD, anchor="mt")
 
 def get_participants(event):
-    cleaned = []
+    result = []
     for p in event.get("Participants") or []:
         if not isinstance(p, dict):
             continue
         damage = p.get("DamageDone", p.get("damageDone", 0)) or 0
+        fame = p.get("KillFame", p.get("Fame", p.get("VictimKillFame", 0))) or 0
         try:
             damage = float(damage)
         except (TypeError, ValueError):
             damage = 0
-        cleaned.append({
+        try:
+            fame = float(fame)
+        except (TypeError, ValueError):
+            fame = 0
+        result.append({
             "name": p.get("Name") or p.get("name") or "Unknown",
+            "guild": p.get("GuildName") or "",
             "damage": damage,
-            "guild": p.get("GuildName") or ""
+            "fame": fame,
         })
-    if not cleaned:
+    if not result:
         for p in event.get("GroupMembers") or []:
             if isinstance(p, dict):
-                cleaned.append({
+                result.append({
                     "name": p.get("Name") or "Unknown",
-                    "damage": 0,
-                    "guild": p.get("GuildName") or ""
+                    "guild": p.get("GuildName") or "",
+                    "damage": 0, "fame": 0,
                 })
-    cleaned.sort(key=lambda x: x["damage"], reverse=True)
-    total = sum(p["damage"] for p in cleaned)
-    for p in cleaned:
+    result.sort(key=lambda p: p["damage"], reverse=True)
+    total = sum(p["damage"] for p in result)
+    for p in result:
         p["percent"] = p["damage"] / total * 100 if total else 0
-    return cleaned, total
+    return result, total
 
-def draw_gear_panel(image, draw, player, x, y, width, title_color):
-    name = player.get("Name", "Unknown")
-    draw.text((x, y), name, font=font(35, True), fill=title_color)
-    draw.text((x, y+48), player.get("GuildName") or "Без гильдии", font=font(19), fill=MUTED)
-    gear = get_gear(player)
-    cell = 104
-    gap = 16
-    grid_width = 3*cell + 2*gap
-    start_x = x + (width-grid_width)//2
-    start_y = y + 100
-    slot_names = {
-        "Head":"Голова", "MainHand":"Оружие", "Armor":"Броня",
-        "OffHand":"Левая рука", "Shoes":"Обувь", "Bag":"Сумка",
-        "Mount":"Маунт", "Cape":"Плащ", "Potion":"Зелье", "Food":"Еда"
-    }
-    for slot, item, col, row in gear:
-        sx = start_x + col*(cell+gap)
-        sy = start_y + row*(cell+gap)
-        draw_item(draw, image, sx, sy, item, cell)
-        draw.text((sx+cell//2, sy+cell+3), slot_names.get(slot, slot),
-                  font=font(12), fill=MUTED, anchor="mt")
+def event_time(event):
+    stamp = event.get("TimeStamp") or event.get("Timestamp") or ""
+    try:
+        dt = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        return dt.strftime("%d %b. %H:%M")
+    except Exception:
+        return str(stamp) or "Время неизвестно"
 
 def make_card(event, guild_name="B_E_A_R_S"):
-    killer = event.get("Killer") or {}
     victim = event.get("Victim") or {}
+    killer = event.get("Killer") or {}
     fame = event.get("TotalVictimKillFame", 0) or 0
     participants, total_damage = get_participants(event)
-    inventory = [x for x in (victim.get("Inventory") or []) if isinstance(x, dict) and x.get("Type")]
+    inventory = [item for item in (victim.get("Inventory") or [])
+                 if isinstance(item, dict) and item_type(item)]
 
-    # Large inventory cells: 10 columns, each item gets a 96px square.
-    inv_columns = 10
-    inv_cell = 96
-    inv_gap_x = 13
-    inv_gap_y = 32
-    inv_rows = max(1, (len(inventory)+inv_columns-1)//inv_columns)
-    participant_height = max(150, len(participants)*58 + 110)
-    inventory_height = inv_rows*(inv_cell+inv_gap_y) + 115
-    bottom_height = max(participant_height, inventory_height)
-    top_height = 840
-    height = top_height + bottom_height + 55
+    top_y, top_h = 24, 770
+    bottom_y = top_y + top_h + 18
+    left_w = 555
+    right_x = 575
+    right_w = WIDTH - right_x - 25
+    loot_cols, loot_cell, loot_gap = 10, 92, 12
+    loot_rows = max(1, (len(inventory)+loot_cols-1)//loot_cols)
+    loot_row_h = loot_cell + 26
+    participants_h = max(180, 110 + len(participants)*64)
+    loot_h = 100 + loot_rows*loot_row_h
+    bottom_h = max(participants_h, loot_h)
+    height = bottom_y + bottom_h + 52
 
     image = Image.new("RGBA", (WIDTH, height), BG+(255,))
     draw = ImageDraw.Draw(image)
 
-    # Three upper columns: killer equipment, event stats, victim equipment.
-    draw.rectangle((0, 0, WIDTH, top_height-20), fill=(20, 21, 23))
-    third = WIDTH//3
-    draw.line((third, 28, third, top_height-45), fill=(58, 60, 64), width=2)
-    draw.line((2*third, 28, 2*third, top_height-45), fill=(58, 60, 64), width=2)
+    # Upper row: victim left, combat summary in the middle, killer right.
+    draw.rounded_rectangle((24, top_y, WIDTH-24, top_y+top_h),
+                           radius=18, fill=PANEL_ALT, outline=BORDER, width=2)
+    draw.line((575, top_y+22, 575, top_y+top_h-22), fill=BORDER, width=2)
+    draw.line((1225, top_y+22, 1225, top_y+top_h-22), fill=BORDER, width=2)
 
-    draw_gear_panel(image, draw, killer, 48, 34, third-90, GREEN)
-    draw_gear_panel(image, draw, victim, 2*third+42, 34, third-90, RED)
+    draw_gear_panel(image, draw, victim, 35, top_y+12, 525, "victim")
+    draw_gear_panel(image, draw, killer, 1240, top_y+12, 525, "killer")
 
-    cx = WIDTH//2
-    draw.text((cx, 88), "СЛАВА", font=font(19, True), fill=MUTED, anchor="mm")
-    draw.text((cx, 145), f"{int(fame):,}".replace(",", " "), font=font(47, True), fill=GOLD, anchor="mm")
-    draw.text((cx, 245), "ИМПАКТ ГРУППЫ", font=font(18, True), fill=MUTED, anchor="mm")
-    draw.text((cx, 298), short_number(total_damage), font=font(38, True), fill=WHITE, anchor="mm")
-    draw.text((cx, 385), str(event.get("KillArea") or "Место не указано").replace("_", " "),
-              font=font(20), fill=MUTED, anchor="mm")
-    timestamp = event.get("TimeStamp") or event.get("Timestamp") or ""
-    try:
-        timestamp = datetime.fromisoformat(timestamp.replace("Z", "+00:00")).strftime("%d.%m.%Y %H:%M UTC")
-    except Exception:
-        pass
-    draw.text((cx, 435), timestamp or "Время неизвестно", font=font(17), fill=MUTED, anchor="mm")
-    draw.text((cx, 505), guild_name, font=font(25, True), fill=GREEN, anchor="mm")
+    cx = 900
+    draw.text((cx, top_y+55), "СЕРЕБРО В СУМКЕ", font=font(16, True),
+              fill=MUTED, anchor="mm")
+    silver = victim.get("Silver") or victim.get("SilverAmount") or 0
+    draw.text((cx, top_y+91), number(silver) if silver else "—",
+              font=font(34, True), fill=GOLD, anchor="mm")
+    draw.text((cx, top_y+164), "СЛАВА", font=font(16, True),
+              fill=MUTED, anchor="mm")
+    draw.text((cx, top_y+207), number(fame), font=font(42, True),
+              fill=WHITE, anchor="mm")
+    draw.rounded_rectangle((790, top_y+265, 1010, top_y+365), radius=14,
+                           fill=(35, 39, 34), outline=(87, 105, 72), width=2)
+    draw.text((cx, top_y+296), guild_name, font=font(25, True),
+              fill=GREEN, anchor="mm")
+    draw.text((cx, top_y+335), "GUILD", font=font(12, True),
+              fill=MUTED, anchor="mm")
+    count = event.get("numberOfParticipants") or len(participants) or 0
+    draw.text((cx, top_y+420), "ТИП СОБЫТИЯ", font=font(15, True),
+              fill=MUTED, anchor="mm")
+    group_type = "Трио" if count == 3 else (f"{count} участн." if count else "Убийство")
+    draw.text((cx, top_y+455), group_type, font=font(25, True),
+              fill=WHITE, anchor="mm")
+    draw.text((cx, top_y+515), event_time(event), font=font(19),
+              fill=GOLD, anchor="mm")
+    draw.text((cx, top_y+558), str(event.get("KillArea") or "Локация неизвестна").replace("_", " "),
+              font=font(18), fill=MUTED, anchor="mm")
+    draw.text((cx, top_y+625), f"СОБЫТИЕ  #{event.get('EventId', '—')}",
+              font=font(14, True), fill=MUTED, anchor="mm")
 
-    # Large, clearly separated IP strip.
-    band_y = top_height-92
-    draw.rectangle((0, band_y, WIDTH, top_height-20), fill=(31, 33, 37))
-    draw.text((55, band_y+23), f"IP УБИЙЦЫ   {float(killer.get('AverageItemPower') or 0):.0f}",
-              font=font(25, True), fill=WHITE)
-    draw.text((WIDTH-55, band_y+23), f"IP ЖЕРТВЫ   {float(victim.get('AverageItemPower') or 0):.0f}",
-              font=font(25, True), fill=WHITE, anchor="ra")
-    draw.text((cx, band_y+34), f"СОБЫТИЕ #{event.get('EventId', '—')}",
-              font=font(16), fill=MUTED, anchor="mm")
+    # Bottom-left: group contribution. Bottom-right: dropped loot grid.
+    draw.rounded_rectangle((24, bottom_y, 555, height-28), radius=16,
+                           fill=PANEL, outline=BORDER, width=2)
+    draw.rounded_rectangle((575, bottom_y, WIDTH-24, height-28), radius=16,
+                           fill=PANEL, outline=BORDER, width=2)
+    draw.text((48, bottom_y+24), f"ГРУППА: {len(participants)} ЧЕЛ.",
+              font=font(22, True), fill=GOLD)
+    draw.text((605, bottom_y+24), f"ДОБЫЧА: {len(inventory)} ШТ.",
+              font=font(22, True), fill=GOLD)
 
-    # Bottom-left: participant impact. Bottom-right: inventory grid like Albion.
-    panel_y = top_height
-    left_width = 590
-    margin = 30
-    draw.rounded_rectangle((margin, panel_y, left_width, height-28), radius=16, fill=PANEL)
-    draw.rounded_rectangle((left_width+18, panel_y, WIDTH-margin, height-28), radius=16, fill=PANEL)
-    draw.text((55, panel_y+25), "УЧАСТНИКИ БОЯ · ИМПАКТ", font=font(23, True), fill=GOLD)
-    draw.text((left_width+48, panel_y+25), f"ИНВЕНТАРЬ ЖЕРТВЫ · {len(inventory)} ПРЕДМЕТОВ",
-              font=font(23, True), fill=GOLD)
-
-    py = panel_y+82
+    py = bottom_y+78
     if not participants:
-        draw.text((55, py), "Данные об участниках не предоставлены API", font=font(17), fill=MUTED)
+        draw.text((48, py), "Состав группы не передан API",
+                  font=font(16), fill=MUTED)
     for p in participants:
-        draw.text((55, py), str(p["name"])[:26], font=font(17, True), fill=WHITE)
-        draw.text((left_width-22, py),
-                  f"{short_number(p['damage'])}  ·  {p['percent']:.1f}%",
-                  font=font(16), fill=GREEN, anchor="ra")
-        bx1, bx2, by = 55, left_width-22, py+29
-        draw.rounded_rectangle((bx1, by, bx2, by+8), radius=4, fill=(54, 57, 62))
-        if total_damage > 0 and p["percent"] > 0:
-            end = bx1 + int((bx2-bx1)*min(100, p["percent"])/100)
-            draw.rounded_rectangle((bx1, by, max(bx1+2, end), by+8), radius=4, fill=GREEN)
-        py += 58
+        draw.text((48, py), p["name"][:24], font=font(16, True), fill=WHITE)
+        guild = p["guild"][:25] if p["guild"] else ""
+        draw.text((48, py+23), guild, font=font(12), fill=MUTED)
+        impact = f"{number(p['damage'])}  ·  {p['percent']:.1f}%"
+        draw.text((530, py+4), impact, font=font(14, True),
+                  fill=GREEN, anchor="ra")
+        py += 64
 
-    # Inventory slots are larger and laid out in a uniform grid.
-    inv_x0 = left_width+48
-    inv_y0 = panel_y+82
-    inv_panel_width = WIDTH-margin-(left_width+48)
-    grid_width = inv_columns*inv_cell + (inv_columns-1)*inv_gap_x
-    # Center the inventory grid inside its panel.
-    inv_x0 += max(0, (inv_panel_width-grid_width)//2)
+    loot_x0, loot_y0 = 605, bottom_y+76
     for i, item in enumerate(inventory):
-        col, row = i % inv_columns, i // inv_columns
-        x = inv_x0 + col*(inv_cell+inv_gap_x)
-        yy = inv_y0 + row*(inv_cell+inv_gap_y)
-        draw_item(draw, image, x, yy, item, inv_cell)
-        label = item_label(item)
-        if len(label) > 16:
-            label = label[:15] + "…"
-        draw.text((x+inv_cell//2, yy+inv_cell+5), label, font=font(11), fill=MUTED, anchor="mt")
+        col, row = i % loot_cols, i // loot_cols
+        x = loot_x0 + col*(loot_cell+loot_gap)
+        y = loot_y0 + row*loot_row_h
+        draw_slot(image, draw, x, y, item, loot_cell, show_price=True)
+        label = item_type(item) or "Предмет"
+        if len(label) > 15:
+            label = label[:14] + "…"
+        draw.text((x+loot_cell//2, y+loot_cell+3), label,
+                  font=font(9), fill=MUTED, anchor="mt")
 
-    draw.text((35, height-13),
-              "Иконки и предметы — данные Albion API. Рыночные цены пока не рассчитываются.",
-              font=font(12), fill=(112, 115, 121), anchor="ls")
+    draw.text((28, height-10),
+              "Цены показываются только при наличии рыночных данных в событии; API Albion не передаёт их в kill event.",
+              font=font(11), fill=(112, 115, 121), anchor="ls")
     output = io.BytesIO()
     image.convert("RGB").save(output, format="PNG", optimize=True)
     return output.getvalue()
