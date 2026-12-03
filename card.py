@@ -349,7 +349,9 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
                            fill=PANEL, outline=BORDER, width=2)
     draw.text((48, bottom_y+24), f"ГРУППА: {len(participants)} ЧЕЛ.",
               font=font(22, True), fill=GOLD)
-    draw.text((605, bottom_y+24), f"ДОБЫЧА: {len(inventory)} ШТ.",
+    loot_total = sum(prices.get((item_type(item), item_quality(item)), 0) * safe_count(item) for item in inventory)
+    loot_total_text = compact(loot_total) if loot_total else "нет цен"
+    draw.text((605, bottom_y+24), f"ДОБЫЧА: {len(inventory)} ШТ.  ·  ~{loot_total_text} СЕРЕБРА",
               font=font(22, True), fill=GOLD)
 
     py = bottom_y+78
