@@ -17,6 +17,6 @@ jobs:
             exit 1
           fi
 
-          curl -fsS -X POST "$LO​​LKA_WEBHOOK_URL" \
+          curl -fsS -X POST "$LOLKA_WEBHOOK_URL" \
             -H "Content-Type: application/json" \
             -d '{"content":"Albion Bot успешно подключён к Lolka!"}'
