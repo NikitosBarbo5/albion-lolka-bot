@@ -86,10 +86,10 @@ def draw_slot(image, draw, x, y, item, size=112, show_price=True, price_override
                                radius=4, fill=(8, 9, 11))
         draw.text((x+size-23, y+size-15), str(count), font=font(13, True),
                   fill=WHITE, anchor="mm")
+    # Never trust MarketValue/EstimatedPrice from the kill event: those values
+    # can be stale or calculated on another server. Only show our matched AODP quote.
     price = price_override
-    if price is None:
-        price = (item or {}).get("MarketValue") or (item or {}).get("EstimatedPrice") or (item or {}).get("Price")
-    if show_price and price:
+    if show_price and price is not None and price > 0:
         label = compact(price)
         draw.rounded_rectangle((x+2, y+size-25, x+size-2, y+size-2),
                                radius=3, fill=(8, 9, 11))
@@ -151,7 +151,9 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
         sy = start_y + row*(cell+gap)
         item = equipment.get(slot)
         if item:
-            draw_slot(image, draw, sx, sy, item, cell, show_price=True, price_override=prices.get((item_type(item), item_quality(item))))
+            unit_price = prices.get((item_type(item), item_quality(item)))
+            slot_price = unit_price * safe_count(item) if unit_price is not None else None
+            draw_slot(image, draw, sx, sy, item, cell, show_price=True, price_override=slot_price)
         else:
             draw.rounded_rectangle((sx, sy, sx+cell, sy+cell), radius=7,
                                    fill=(27, 29, 33), outline=(51, 54, 60), width=1)
@@ -159,7 +161,11 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
                   font=font(10, True), fill=MUTED, anchor="mt")
 
     ip = player.get("AverageItemPower") or 0
-    price = sum(prices.get((item_type(item), item_quality(item)), 0) for item in equipment.values() if isinstance(item, dict) and item_type(item))
+    price = sum(
+        prices.get((item_type(item), item_quality(item)), 0) * safe_count(item)
+        for item in equipment.values()
+        if isinstance(item, dict) and item_type(item)
+    )
     footer_y = start_y + 4*(cell+gap) + 10
     draw.text((x+panel_width//2, footer_y), f"IP  {number(ip)}",
               font=font(23, True), fill=WHITE, anchor="mt")
@@ -227,49 +233,71 @@ def item_quality(item):
         return 1
 
 def fetch_market_prices(items):
-    """Batch-fetch fresh Europe prices from Albion Data Project."""
+    """Get fresh Europe sell listings, matched by exact item ID and quality."""
+    import gzip
     import json
     from datetime import timezone
-    ids = sorted({item_type(x) for x in items if isinstance(x, dict) and item_type(x)})
+
+    ids = sorted({
+        str(item_type(item)).strip()
+        for item in items
+        if isinstance(item, dict) and item_type(item)
+    })
     prices = {}
-    for offset in range(0, len(ids), 80):
-        batch = ids[offset:offset + 80]
-        url = (PRICE_API + "/" + urllib.parse.quote(",".join(batch), safe=",@_")
-               + ".json?" + urllib.parse.urlencode({
-                   "locations": PRICE_CITIES, "qualities": "1,2,3,4,5"
-               }))
+    # Use the lowest fresh sell listing across player cities: this is the
+    # current replacement cost, not a buy bid or a stale kill-event estimate.
+    for offset in range(0, len(ids), 50):
+        batch = ids[offset:offset + 50]
+        url = (
+            PRICE_API + "/" + urllib.parse.quote(",".join(batch), safe=",@_")
+            + ".json?" + urllib.parse.urlencode({
+                "locations": PRICE_CITIES,
+                "qualities": "1,2,3,4,5",
+            })
+        )
         try:
-            request = urllib.request.Request(url, headers={"User-Agent": "Albion-Lolka-Bot"})
-            with urllib.request.urlopen(request, timeout=20) as response:
-                rows = json.loads(response.read())
+            request = urllib.request.Request(
+                url,
+                headers={
+                    "User-Agent": "Albion-Lolka-Bot",
+                    "Accept-Encoding": "gzip",
+                },
+            )
+            with urllib.request.urlopen(request, timeout=25) as response:
+                raw = response.read()
+                if response.headers.get("Content-Encoding") == "gzip":
+                    raw = gzip.decompress(raw)
+                rows = json.loads(raw.decode("utf-8"))
+
             for row in rows if isinstance(rows, list) else []:
                 item_id = row.get("item_id")
-                quality = int(row.get("quality") or 1)
-                # Conservative liquidation estimate: use the best live buy order,
-                # not the cheapest sell listing (which is what a buyer pays).
-                price = row.get("buy_price_max") or 0
-                stamp = row.get("buy_price_max_date") or ""
-                if not item_id or not price or not stamp:
+                try:
+                    quality = int(row.get("quality") or 1)
+                    price = float(row.get("sell_price_min") or 0)
+                except (TypeError, ValueError):
+                    continue
+                stamp = row.get("sell_price_min_date") or ""
+                if not item_id or price <= 0 or not stamp:
                     continue
                 try:
                     seen = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
                     if seen.tzinfo is None:
                         seen = seen.replace(tzinfo=timezone.utc)
-                    age_days = (datetime.now(seen.tzinfo) - seen).total_seconds() / 86400
-                    if age_days > 1:
+                    age_seconds = (datetime.now(timezone.utc) - seen.astimezone(timezone.utc)).total_seconds()
+                    if age_seconds < -300 or age_seconds > 24 * 60 * 60:
                         continue
-                    freshness = seen.timestamp()
                 except Exception:
                     continue
-                key = (item_id, quality)
-                old = prices.get(key)
-                # Best current buy bid across the queried cities is the
-                # approximate amount a seller could receive immediately.
-                if old is None or float(price) > old[0]:
-                    prices[key] = (float(price), freshness)
+
+                key = (str(item_id), quality)
+                # Cheapest current listing among the queried cities. Do not
+                # substitute another enchantment, quality, or item tier.
+                if key not in prices or price < prices[key]:
+                    prices[key] = price
         except Exception as error:
             print("Ошибка получения цен AODP:", error)
-    return {key: value[0] for key, value in prices.items()}
+
+    return prices
 
 def event_is_kill(event, guild_name, outcome=None):
     if outcome in ("kill", "death"):
@@ -339,14 +367,14 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
     )
     priced_items = sum(
         1 for item in bag_contents
-        if prices.get((item_type(item), item_quality(item)), 0) > 0
+        if prices.get((item_type(item), item_quality(item))) is not None
     )
     draw.text((cx, top_y+55), "СУМКА + ЭКИПИРОВКА", font=font(16, True),
               fill=MUTED, anchor="mm")
     bag_label = ("~" + compact(bag_value)) if bag_value else "Нет рыночных цен"
     draw.text((cx, top_y+91), bag_label,
               font=font(34 if bag_value else 20, True), fill=GOLD, anchor="mm")
-    coverage = f"Оценено предметов: {priced_items}/{len(inventory)}"
+    coverage = f"Оценено предметов: {priced_items}/{len(bag_contents)}"
     draw.text((cx, top_y+125), coverage, font=font(12),
               fill=MUTED, anchor="mm")
     draw.text((cx, top_y+164), "СЛАВА", font=font(16, True),
@@ -415,7 +443,7 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
                   font=font(9), fill=MUTED, anchor="mt")
 
     draw.text((28, height-10),
-              "Оценка по свежим (до 24 ч.) buy orders AODP Europe: экипировка + инвентарь; фактическая цена зависит от города и рынка.",
+              "Цены: свежие (до 24 ч.) sell listings AODP Europe; минимум по городам. Точное совпадение предмета и качества; без подстановки устаревших цен.",
               font=font(11), fill=(112, 115, 121), anchor="ls")
     output = io.BytesIO()
     image.convert("RGB").save(output, format="PNG", optimize=True)
