@@ -3,6 +3,7 @@ import os
 import urllib.request
 import urllib.parse
 import uuid
+import time
 from pathlib import Path
 
 from card import make_card
@@ -22,8 +23,51 @@ def get_json(url):
     request = urllib.request.Request(
         url, headers={"User-Agent": "Albion-Lolka-Bot"}
     )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.loads(response.read())
+    last_error = None
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.loads(response.read())
+        except Exception as error:
+            last_error = error
+            if attempt == 3:
+                break
+            delay = 2 ** (attempt + 1)
+            print(f"Ошибка API, повтор через {delay} сек.: {error}")
+            time.sleep(delay)
+    raise last_error
+
+
+def get_event_pages(url, known_ids, max_pages=20):
+    """Загружает новые события страницами, пока не встретит уже известное."""
+    known_ids = {str(x) for x in known_ids}
+    collected = []
+
+    for page in range(max_pages):
+        separator = "&" if "?" in url else "?"
+        page_url = (
+            f"{url}{separator}"
+            + urllib.parse.urlencode({"limit": 51, "offset": page * 51})
+        )
+        events = get_json(page_url)
+        if not isinstance(events, list):
+            raise RuntimeError("Unexpected paginated API response")
+
+        stop = False
+        for event in events:
+            event_id = str(event.get("EventId", ""))
+            if not event_id:
+                continue
+            if event_id in known_ids:
+                stop = True
+                break
+            collected.append(event)
+
+        if stop or len(events) < 51:
+            break
+
+    print(f"Загружено новых событий из API: {len(collected)}")
+    return collected
 
 
 def send_message(message):
@@ -150,10 +194,6 @@ def main():
             if not config.get(f"track_{event_type}", True):
                 continue
 
-            events = get_json(f"{base}/players/{player_id}/{event_type}")
-            if not isinstance(events, list):
-                raise RuntimeError("Unexpected player API response")
-
             key = f"{player_id}_{event_type}"
             previous = set(
                 str(x) for x in old_state.get(
@@ -161,13 +201,19 @@ def main():
                 )
             )
 
+            player_url = f"{base}/players/{player_id}/{event_type}"
             if key not in old_state and event_type not in old_state:
+                events = get_json(player_url)
+                if not isinstance(events, list):
+                    raise RuntimeError("Unexpected player API response")
                 new_state[key] = [
                     str(e["EventId"])
                     for e in events
                     if e.get("EventId") is not None
                 ][:10]
                 continue
+
+            events = get_event_pages(player_url, previous | already_sent)
 
             ids = []
             for event in events:
@@ -202,22 +248,22 @@ def main():
 
         guild_name = config.get("guild_name", "B_E_A_R_S")
         guild_count = 1
-        events = get_guild_events(base, guild_id)
-
-        if not isinstance(events, list):
-            raise RuntimeError("Unexpected guild API response")
-
         previous = set(str(x) for x in guild_sources.get(guild_id, []))
         ids = []
 
         # First run: remember current events without sending old history
         if guild_id not in guild_sources:
+            events = get_guild_events(base, guild_id)
+            if not isinstance(events, list):
+                raise RuntimeError("Unexpected guild API response")
             guild_sources[guild_id] = [
                 str(e["EventId"])
                 for e in events
                 if e.get("EventId") is not None
             ][:100]
         else:
+            guild_url = f"{base}/events?guildId={urllib.parse.quote(guild_id)}"
+            events = get_event_pages(guild_url, previous | already_sent)
             for event in events:
                 event_id = str(event.get("EventId", ""))
                 if not event_id:
@@ -259,6 +305,9 @@ def main():
         sent_order.append(event_id)
 
     new_state["sent_events"] = list(dict.fromkeys(sent_order))[-500:]
+    new_state["last_successful_poll_utc"] = time.strftime(
+        "%Y-%m-%dT%H:%M:%SZ", time.gmtime()
+    )
     STATE_FILE.write_text(
         json.dumps(new_state, ensure_ascii=False, indent=2),
         encoding="utf-8"
