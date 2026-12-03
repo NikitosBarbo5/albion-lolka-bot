@@ -3,12 +3,12 @@ import os
 import urllib.request
 
 from card import make_card
-from bot import send_card, make_message
+from bot import send_card
 
 PLAYER_ID = "KfRv44QXTxazKVyJ6AmXNQ"
 API_URL = (
     "https://gameinfo-ams.albiononline.com/api/gameinfo/"
-    f"players/{PLAYER_ID}/deaths"
+    f"players/{PLAYER_ID}/kills"
 )
 
 if not os.environ.get("LOLKA_WEBHOOK_URL"):
@@ -19,37 +19,32 @@ request = urllib.request.Request(
     headers={"User-Agent": "Albion-Lolka-Bot"}
 )
 with urllib.request.urlopen(request, timeout=30) as response:
-    deaths = json.loads(response.read())
+    kills = json.loads(response.read())
 
-if not isinstance(deaths, list) or not deaths:
-    raise RuntimeError("Albion API did not return any recent deaths")
+if not isinstance(kills, list) or not kills:
+    raise RuntimeError("Albion API did not return any recent kills")
 
-# The API returns the player's newest deaths first.
-event = deaths[0]
+# The API returns the player's newest kills first.
+event = kills[0]
 event_id = event.get("EventId")
 if not event_id:
-    raise RuntimeError("The newest death has no EventId")
+    raise RuntimeError("The newest kill has no EventId")
 
-victim = event.get("Victim") or {}
-killer = event.get("Killer") or {}
 print(
-    "Тестируем последнюю смерть:",
+    "Тестируем последнее убийство:",
     event_id,
     "|",
-    victim.get("Name", "Unknown"),
-    "<-",
-    killer.get("Name", "Unknown"),
+    (event.get("Killer") or {}).get("Name", "Unknown"),
+    "->",
+    (event.get("Victim") or {}).get("Name", "Unknown"),
     "| Fame:",
     event.get("TotalVictimKillFame", 0),
 )
 
-title = "❌ Участник B_E_A_R_S погиб!"
-message, prices = make_message(event, title)
-png = make_card(event, "B_E_A_R_S", outcome="death", prices=prices)
-
+png = make_card(event, "B_E_A_R_S", outcome="kill")
 send_card(
-    "🧪 ТЕСТ СМЕРТИ · ТЕСТОВЫЙ ПОВТОР, НЕ НОВОЕ СОБЫТИЕ\n"
-    + message,
+    f"🧪 ТЕСТ КАРТОЧКИ ПО ПОСЛЕДНЕМУ УБИЙСТВУ · Event #{event_id}\n"
+    "Тестовый повтор события, не новое убийство.",
     png,
 )
-print("Карточка последней смерти отправлена в Lolka.")
+print("Карточка последнего убийства отправлена в Lolka.")
