@@ -130,8 +130,11 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
     draw.text((x + panel_width//2, y+10), title, font=font(30, True),
               fill=accent, anchor="mt")
     guild_text = f"[{alliance}] {guild}" if alliance else guild
+    role_text = "ПОБЕДИТЕЛЬ" if side == "killer" else "ПРОИГРАВШИЙ"
     draw.text((x + panel_width//2, y+52), guild_text, font=font(17),
               fill=MUTED, anchor="mt")
+    draw.text((x + panel_width//2, y+76), role_text, font=font(13, True),
+              fill=accent, anchor="mt")
 
     cell, gap = 112, 12
     grid_w = 3*cell + 2*gap
@@ -143,7 +146,7 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
         sy = start_y + row*(cell+gap)
         item = equipment.get(slot)
         if item:
-            draw_slot(image, draw, sx, sy, item, cell, show_price=False, price_override=prices.get((item_type(item), item_quality(item))))
+            draw_slot(image, draw, sx, sy, item, cell, show_price=True, price_override=prices.get((item_type(item), item_quality(item))))
         else:
             draw.rounded_rectangle((sx, sy, sx+cell, sy+cell), radius=7,
                                    fill=(27, 29, 33), outline=(51, 54, 60), width=1)
@@ -237,8 +240,10 @@ def fetch_market_prices(items):
             for row in rows if isinstance(rows, list) else []:
                 item_id = row.get("item_id")
                 quality = int(row.get("quality") or 1)
-                price = row.get("sell_price_min") or row.get("buy_price_max") or 0
-                stamp = row.get("sell_price_min_date") or row.get("buy_price_max_date") or ""
+                # Conservative liquidation estimate: use the best live buy order,
+                # not the cheapest sell listing (which is what a buyer pays).
+                price = row.get("buy_price_max") or 0
+                stamp = row.get("buy_price_max_date") or ""
                 if not item_id or not price or not stamp:
                     continue
                 try:
@@ -246,14 +251,16 @@ def fetch_market_prices(items):
                     if seen.tzinfo is None:
                         seen = seen.replace(tzinfo=timezone.utc)
                     age_days = (datetime.now(seen.tzinfo) - seen).total_seconds() / 86400
-                    if age_days > 7:
+                    if age_days > 1:
                         continue
                     freshness = seen.timestamp()
                 except Exception:
                     continue
                 key = (item_id, quality)
                 old = prices.get(key)
-                if old is None or freshness > old[1] or (freshness == old[1] and float(price) < old[0]):
+                # Best current buy bid across the queried cities is the
+                # approximate amount a seller could receive immediately.
+                if old is None or float(price) > old[0]:
                     prices[key] = (float(price), freshness)
         except Exception as error:
             print("Ошибка получения цен AODP:", error)
@@ -316,15 +323,20 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
               fill=result_color, anchor="mm")
     # Kill events do not expose the character's currency balance.
     # Estimate the bag's value from the actual inventory and observed Europe market prices.
+    victim_equipment = [
+        item for item in (victim.get("Equipment") or {}).values()
+        if isinstance(item, dict) and item_type(item)
+    ]
+    bag_contents = inventory + victim_equipment
     bag_value = sum(
         prices.get((item_type(item), item_quality(item)), 0) * safe_count(item)
-        for item in inventory
+        for item in bag_contents
     )
     priced_items = sum(
-        1 for item in inventory
+        1 for item in bag_contents
         if prices.get((item_type(item), item_quality(item)), 0) > 0
     )
-    draw.text((cx, top_y+55), "СТОИМОСТЬ СУМКИ", font=font(16, True),
+    draw.text((cx, top_y+55), "СУМКА + ЭКИПИРОВКА", font=font(16, True),
               fill=MUTED, anchor="mm")
     bag_label = ("~" + compact(bag_value)) if bag_value else "Нет рыночных цен"
     draw.text((cx, top_y+91), bag_label,
@@ -398,7 +410,7 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
                   font=font(9), fill=MUTED, anchor="mt")
 
     draw.text((28, height-10),
-              "Стоимость сумки рассчитана по предметам инвентаря и ценам AODP Europe (до 7 дней); баланс валюты в kill API отсутствует.",
+              "Оценка по свежим (до 24 ч.) buy orders AODP Europe: экипировка + инвентарь; фактическая цена зависит от города и рынка.",
               font=font(11), fill=(112, 115, 121), anchor="ls")
     output = io.BytesIO()
     image.convert("RGB").save(output, format="PNG", optimize=True)
