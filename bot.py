@@ -350,9 +350,9 @@ def main():
                 if killer_guild == guild_id and victim_guild == guild_id:
                     title = f"⚔️ Событие между участниками {guild_name}"
                 elif killer_guild == guild_id:
-                    title = f"✅ Участник {guild_name} совершил убийство!"
+                    title = f'✅ "{killer.get("Name") or "Неизвестный игрок"}" совершил убийство!'
                 elif victim_guild == guild_id:
-                    title = f"❌ Участник {guild_name} погиб!"
+                    title = f'❌ "{victim.get("Name") or "Неизвестный игрок"}" погиб!'
                 else:
                     continue
 
