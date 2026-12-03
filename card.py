@@ -414,15 +414,40 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None, prices=None):
         1 for item in bag_contents
         if prices.get((item_type(item), item_quality(item))) is not None
     )
-    draw.text((cx, top_y+145), "СУМКА + ЭКИПИРОВКА", font=font(16, True),
-              fill=MUTED, anchor="mm")
-    bag_label = ("~" + compact(bag_value)) if bag_value else "Нет рыночных цен"
-    draw.text((cx, top_y+181), bag_label,
-              font=font(34 if bag_value else 20, True), fill=GOLD, anchor="mm")
-    coverage = f"Оценено предметов: {priced_items}/{len(bag_contents)}"
-    draw.text((cx, top_y+220), coverage, font=font(12),
-              fill=MUTED, anchor="mm")
-    draw.text((cx, top_y+275), "СЛАВА", font=font(16, True),
+    if is_kill:
+        draw.text((cx, top_y+145), "СУМКА + ЭКИПИРОВКА", font=font(16, True),
+                  fill=MUTED, anchor="mm")
+        bag_label = ("~" + compact(bag_value)) if bag_value else "Нет рыночных цен"
+        draw.text((cx, top_y+181), bag_label,
+                  font=font(34 if bag_value else 20, True), fill=GOLD, anchor="mm")
+        coverage = f"Оценено предметов: {priced_items}/{len(bag_contents)}"
+        draw.text((cx, top_y+220), coverage, font=font(12),
+                  fill=MUTED, anchor="mm")
+    else:
+        killer_equipment = [
+            item for item in (killer.get("Equipment") or {}).values()
+            if isinstance(item, dict) and item_type(item)
+        ]
+        killer_gear_value = sum(
+            prices.get((item_type(item), item_quality(item)), 0) * safe_count(item)
+            for item in killer_equipment
+        )
+        draw.text((cx, top_y+145), "ЭКИПИРОВКА УБИЙЦЫ", font=font(16, True),
+                  fill=MUTED, anchor="mm")
+        killer_gear_label = (
+            "~" + compact(killer_gear_value)
+            if killer_gear_value else "Нет рыночных цен"
+        )
+        draw.text((cx, top_y+181), killer_gear_label,
+                  font=font(34 if killer_gear_value else 20, True), fill=GOLD, anchor="mm")
+        draw.text((cx, top_y+220), "Цена полной сборки убийцы", font=font(12),
+                  fill=MUTED, anchor="mm")
+        draw.text((cx, top_y+252), "ПОТЕРЯ ПОГИБШЕГО", font=font(14, True),
+                  fill=MUTED, anchor="mm")
+        loss_label = ("~" + compact(bag_value)) if bag_value else "Нет рыночных цен"
+        draw.text((cx, top_y+282), loss_label,
+                  font=font(23 if bag_value else 18, True), fill=RED, anchor="mm")
+    draw.text((cx, top_y+320 if not is_kill else top_y+275), "СЛАВА", font=font(16, True),
               fill=MUTED, anchor="mm")
     draw.text((cx, top_y+315), number(fame), font=font(42, True),
               fill=WHITE, anchor="mm")
