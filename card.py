@@ -314,11 +314,24 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
     result_color = GREEN if is_kill else RED
     draw.text((cx, top_y+20), result_label, font=font(31, True),
               fill=result_color, anchor="mm")
-    draw.text((cx, top_y+55), "СЕРЕБРО В СУМКЕ", font=font(16, True),
+    # Kill events do not expose the character's currency balance.
+    # Estimate the bag's value from the actual inventory and observed Europe market prices.
+    bag_value = sum(
+        prices.get((item_type(item), item_quality(item)), 0) * safe_count(item)
+        for item in inventory
+    )
+    priced_items = sum(
+        1 for item in inventory
+        if prices.get((item_type(item), item_quality(item)), 0) > 0
+    )
+    draw.text((cx, top_y+55), "СТОИМОСТЬ СУМКИ", font=font(16, True),
               fill=MUTED, anchor="mm")
-    silver = victim.get("Silver") or victim.get("SilverAmount") or victim.get("SilverInBag")
-    draw.text((cx, top_y+91), number(silver) if silver is not None else "Нет данных",
-              font=font(34, True), fill=GOLD, anchor="mm")
+    bag_label = ("~" + compact(bag_value)) if bag_value else "Нет рыночных цен"
+    draw.text((cx, top_y+91), bag_label,
+              font=font(34 if bag_value else 20, True), fill=GOLD, anchor="mm")
+    coverage = f"Оценено предметов: {priced_items}/{len(inventory)}"
+    draw.text((cx, top_y+125), coverage, font=font(12),
+              fill=MUTED, anchor="mm")
     draw.text((cx, top_y+164), "СЛАВА", font=font(16, True),
               fill=MUTED, anchor="mm")
     draw.text((cx, top_y+207), number(fame), font=font(42, True),
@@ -385,7 +398,7 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
                   font=font(9), fill=MUTED, anchor="mt")
 
     draw.text((28, height-10),
-              "Цены: Albion Data Project Europe, свежее наблюдение за последние 7 дней. Серебро персонажа kill API не передаёт.",
+              "Стоимость сумки рассчитана по предметам инвентаря и ценам AODP Europe (до 7 дней); баланс валюты в kill API отсутствует.",
               font=font(11), fill=(112, 115, 121), anchor="ls")
     output = io.BytesIO()
     image.convert("RGB").save(output, format="PNG", optimize=True)
