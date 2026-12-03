@@ -369,35 +369,35 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
         1 for item in bag_contents
         if prices.get((item_type(item), item_quality(item))) is not None
     )
-    draw.text((cx, top_y+55), "СУМКА + ЭКИПИРОВКА", font=font(16, True),
+    draw.text((cx, top_y+145), "СУМКА + ЭКИПИРОВКА", font=font(16, True),
               fill=MUTED, anchor="mm")
     bag_label = ("~" + compact(bag_value)) if bag_value else "Нет рыночных цен"
-    draw.text((cx, top_y+91), bag_label,
+    draw.text((cx, top_y+181), bag_label,
               font=font(34 if bag_value else 20, True), fill=GOLD, anchor="mm")
     coverage = f"Оценено предметов: {priced_items}/{len(bag_contents)}"
-    draw.text((cx, top_y+125), coverage, font=font(12),
+    draw.text((cx, top_y+220), coverage, font=font(12),
               fill=MUTED, anchor="mm")
-    draw.text((cx, top_y+164), "СЛАВА", font=font(16, True),
+    draw.text((cx, top_y+275), "СЛАВА", font=font(16, True),
               fill=MUTED, anchor="mm")
-    draw.text((cx, top_y+207), number(fame), font=font(42, True),
+    draw.text((cx, top_y+315), number(fame), font=font(42, True),
               fill=WHITE, anchor="mm")
-    draw.rounded_rectangle((790, top_y+265, 1010, top_y+365), radius=14,
+    draw.rounded_rectangle((790, top_y+385, 1010, top_y+485), radius=14,
                            fill=(35, 39, 34), outline=(87, 105, 72), width=2)
-    draw.text((cx, top_y+296), guild_name, font=font(25, True),
+    draw.text((cx, top_y+416), guild_name, font=font(25, True),
               fill=GREEN, anchor="mm")
-    draw.text((cx, top_y+335), "GUILD", font=font(12, True),
+    draw.text((cx, top_y+455), "GUILD", font=font(12, True),
               fill=MUTED, anchor="mm")
     count = event.get("numberOfParticipants") or len(participants) or 0
-    draw.text((cx, top_y+420), "ТИП СОБЫТИЯ", font=font(15, True),
+    draw.text((cx, top_y+520), "ТИП СОБЫТИЯ", font=font(15, True),
               fill=MUTED, anchor="mm")
     group_type = "Трио" if count == 3 else (f"{count} участн." if count else "Убийство")
-    draw.text((cx, top_y+455), group_type, font=font(25, True),
+    draw.text((cx, top_y+555), group_type, font=font(25, True),
               fill=WHITE, anchor="mm")
-    draw.text((cx, top_y+515), event_time(event), font=font(19),
+    draw.text((cx, top_y+610), event_time(event), font=font(19),
               fill=GOLD, anchor="mm")
-    draw.text((cx, top_y+558), str(event.get("KillArea") or "Локация неизвестна").replace("_", " "),
+    draw.text((cx, top_y+650), str(event.get("KillArea") or "Локация неизвестна").replace("_", " "),
               font=font(18), fill=MUTED, anchor="mm")
-    draw.text((cx, top_y+625), f"СОБЫТИЕ  #{event.get('EventId', '—')}",
+    draw.text((cx, top_y+695), f"СОБЫТИЕ  #{event.get('EventId', '—')}",
               font=font(14, True), fill=MUTED, anchor="mm")
 
     # Bottom-left: group contribution. Bottom-right: dropped loot grid.
