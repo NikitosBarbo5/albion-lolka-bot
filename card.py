@@ -212,26 +212,30 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
         (left_block_x, block_y, left_block_x + block_w, block_y + block_h),
         radius=10, fill=(34, 37, 42), outline=(75, 80, 88), width=2
     )
-    draw.text((left_block_x + 14, block_y + 8), "IP",
-              font=font(12, True), fill=MUTED, anchor="lt")
-    draw.text((left_block_x + block_w - 14, block_y + 7), number(ip),
-              font=font(27, True), fill=WHITE, anchor="rt")
+    draw.text((left_block_x + block_w // 2, block_y + 7), "IP",
+              font=font(12, True), fill=MUTED, anchor="mt")
+    draw.text((left_block_x + block_w // 2, block_y + 28), number(ip),
+              font=font(25, True), fill=WHITE, anchor="mt")
 
     draw.rounded_rectangle(
         (right_block_x, block_y, right_block_x + block_w, block_y + block_h),
         radius=10, fill=(38, 36, 29), outline=(112, 94, 58), width=2
     )
-    # Albion-style silver coin mark.
-    coin_x, coin_y = right_block_x + 25, block_y + block_h // 2
+    # Center the coin and price together as one compact group.
+    price_label = compact(price) if price else "—"
+    price_font = font(25, True)
+    price_width = draw.textbbox((0, 0), price_label, font=price_font)[2]
+    group_width = 32 + 9 + price_width
+    group_x = right_block_x + (block_w - group_width) // 2
+    coin_x, coin_y = group_x + 16, block_y + block_h // 2
     draw.ellipse((coin_x-16, coin_y-16, coin_x+16, coin_y+16),
                  fill=(158, 165, 174), outline=(222, 225, 229), width=2)
     draw.ellipse((coin_x-10, coin_y-10, coin_x+10, coin_y+10),
                  fill=(111, 120, 132), outline=(205, 210, 216), width=2)
     draw.text((coin_x, coin_y-1), "S", font=font(16, True),
               fill=(235, 237, 240), anchor="mm")
-    draw.text((right_block_x + 49, block_y + block_h // 2),
-              compact(price) if price else "—",
-              font=font(25, True), fill=GOLD, anchor="lm")
+    draw.text((coin_x + 25, coin_y), price_label,
+              font=price_font, fill=GOLD, anchor="lm")
 
 def get_participants(event):
     result = []
