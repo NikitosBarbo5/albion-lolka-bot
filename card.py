@@ -345,6 +345,33 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
     draw.line((575, top_y+22, 575, top_y+top_h-22), fill=BORDER, width=2)
     draw.line((1225, top_y+22, 1225, top_y+top_h-22), fill=BORDER, width=2)
 
+    # Very subtle watermark in the center panel: crossed swords for a kill,
+    # skull for a death. Composite it before text so all information stays clear.
+    watermark = Image.new("RGBA", (WIDTH, height), (0, 0, 0, 0))
+    wd = ImageDraw.Draw(watermark)
+    mark = result_color + (24,)
+    if is_kill:
+        # Crossed swords.
+        wd.line((815, top_y+270, 985, top_y+440), fill=mark, width=22)
+        wd.line((985, top_y+270, 815, top_y+440), fill=mark, width=22)
+        wd.line((790, top_y+245, 835, top_y+290), fill=mark, width=16)
+        wd.line((965, top_y+420, 1010, top_y+465), fill=mark, width=16)
+        wd.line((965, top_y+245, 1010, top_y+290), fill=mark, width=16)
+        wd.line((790, top_y+420, 835, top_y+465), fill=mark, width=16)
+    else:
+        # Skull silhouette with eye sockets and nose.
+        wd.ellipse((815, top_y+265, 985, top_y+435), fill=mark)
+        wd.rounded_rectangle((845, top_y+375, 955, top_y+465),
+                             radius=24, fill=mark)
+        wd.ellipse((845, top_y+320, 885, top_y+365), fill=(18, 19, 22, 0))
+        wd.ellipse((915, top_y+320, 955, top_y+365), fill=(18, 19, 22, 0))
+        wd.polygon([(900, top_y+365), (884, top_y+390), (916, top_y+390)],
+                   fill=(18, 19, 22, 0))
+        for tooth_x in (865, 890, 915, 940):
+            wd.line((tooth_x, top_y+410, tooth_x, top_y+455),
+                    fill=(18, 19, 22, 0), width=5)
+    image.alpha_composite(watermark)
+
     draw_gear_panel(image, draw, killer, 35, top_y+12, 525, "killer", prices)
     draw_gear_panel(image, draw, victim, 1240, top_y+12, 525, "victim", prices)
 
@@ -352,7 +379,7 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
     is_kill = event_is_kill(event, guild_name, outcome)
     result_label = "УБИЙСТВО" if is_kill else "СМЕРТЬ"
     result_color = GREEN if is_kill else RED
-    draw.text((cx, top_y+20), result_label, font=font(31, True),
+    draw.text((cx, top_y+76), result_label, font=font(40, True),
               fill=result_color, anchor="mm")
     # Kill events do not expose the character's currency balance.
     # Estimate the bag's value from the actual inventory and observed Europe market prices.
