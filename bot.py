@@ -74,7 +74,7 @@ def send_card(message, png_bytes):
 def send_event(event, message, config):
     if config.get("send_images", True):
         try:
-            outcome = "kill" if ("совершил убийство" in message.lower() or "убийство" in message.lower()) else "death"
+            outcome = "death" if "погиб" in message.lower() else "kill"
             png = make_card(event, config.get("guild_name", "B_E_A_R_S"), outcome=outcome)
             send_card(message, png)
             return
