@@ -1,0 +1,21 @@
+
+name: Test Lolka webhook
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send test message
+        env:
+          LOLKA_WEBHOOK_URL: ${{ secrets.LOLKA_WEBHOOK_URL }}
+        run: |
+          if [ -z "$LO​​LKA_WEBHOOK_URL" ]; then
+            echo "Webhook secret is missing!"
+            exit 1
+          fi
+          curl -fsS -X POST "$LO​​LKA_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -d '{"content":"Albion Bot успешно подключён к Lolka!"}'
