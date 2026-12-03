@@ -121,8 +121,8 @@ def gear_value(player):
     return total
 
 def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
-    accent = RED if side == "victim" else GREEN
-    tint = (29, 37, 31) if side == "killer" else (42, 30, 31)
+    accent = GREEN if side == "guild" else RED
+    tint = (29, 37, 31) if side == "guild" else (42, 30, 31)
     draw.rounded_rectangle(
         (x + 4, y + 2, x + panel_width - 4, y + 742),
         radius=14, fill=tint, outline=accent, width=3
@@ -134,7 +134,7 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
     draw.text((x + panel_width//2, y+10), title, font=font(30, True),
               fill=accent, anchor="mt")
     guild_text = f"[{alliance}] {guild}" if alliance else guild
-    role_text = "ПОБЕДИТЕЛЬ" if side == "killer" else "ПРОИГРАВШИЙ"
+    role_text = "УЧАСТНИК ГИЛЬДИИ" if side == "guild" else "ПРОТИВНИК"
     draw.text((x + panel_width//2, y+52), guild_text, font=font(17),
               fill=MUTED, anchor="mt")
     draw.text((x + panel_width//2, y+76), role_text, font=font(13, True),
@@ -377,8 +377,21 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None, prices=None):
                     fill=(18, 19, 22, 0), width=5)
     image.alpha_composite(watermark)
 
-    draw_gear_panel(image, draw, killer, 35, top_y+12, 525, "killer", prices)
-    draw_gear_panel(image, draw, victim, 1240, top_y+12, 525, "victim", prices)
+    # Keep guild members on the left and opponents on the right, including deaths.
+    guild_key = str(guild_name).casefold()
+    killer_is_guild = str(killer.get("GuildName") or "").casefold() == guild_key
+    victim_is_guild = str(victim.get("GuildName") or "").casefold() == guild_key
+
+    if victim_is_guild and not killer_is_guild:
+        left_player, right_player = victim, killer
+        left_side, right_side = "guild", "enemy"
+    else:
+        left_player, right_player = killer, victim
+        left_side = "guild" if killer_is_guild else "enemy"
+        right_side = "guild" if victim_is_guild else "enemy"
+
+    draw_gear_panel(image, draw, left_player, 35, top_y+12, 525, left_side, prices)
+    draw_gear_panel(image, draw, right_player, 1240, top_y+12, 525, right_side, prices)
 
     cx = 900
     draw.text((cx, top_y+76), result_label, font=font(40, True),
