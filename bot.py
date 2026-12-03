@@ -77,13 +77,8 @@ def main():
 
     new_state = dict(old_state)
     found = {}
-    known_ids = set()
 
-    for key, value in old_state.items():
-        if isinstance(value, list):
-            known_ids.update(str(x) for x in value)
-
-    # 1. Отслеживание игроков
+    # Отслеживание игроков
 
     for player in config["players"]:
         player_name = player["name"]
@@ -123,7 +118,7 @@ def main():
 
                 ids.append(event_id)
 
-                if event_id in previous or event_id in known_ids:
+                if event_id in previous:
                     continue
 
                 title = (
@@ -133,58 +128,29 @@ def main():
                 )
 
                 found[event_id] = make_message(event, title)
-                known_ids.add(event_id)
 
             new_state[key] = list(dict.fromkeys(
                 ids + old_state.get(key, old_state.get(event_type, []))
             ))[:10]
 
-    # 2. Получение гильдий для отслеживания
+    # Отслеживание гильдии
 
-    guilds = {}
+    guild_count = 0
 
-    if config.get("track_guilds"):
+    if config.get("track_guilds", False):
         guild_id = config["guild_id"]
-
-        guilds[guild_id] = config.get("guild_name", "Гильдия")
-
-    # 3. Получение всех гильдий альянса
-
-    if config.get("track_alliances"):
-        alliance_id = config["alliance_id"]
-
-        alliance = get_json(
-            f"{base}/alliances/{alliance_id}"
-        )
-
-        for guild in alliance.get("Guilds", []):
-            gid = guild.get("Id")
-
-            if gid and gid not in guilds:
-                guilds[gid] = guild.get("Name", "Гильдия")
-
-    # 4. Отслеживание событий гильдий
-
-    guild_sources = dict(old_state.get("guild_sources", {}))
-
-    for guild_id, guild_name in guilds.items():
+        guild_name = config.get("guild_name", "B_E_A_R_S")
+        guild_count = 1
 
         events = get_guild_events(base, guild_id)
 
         if not isinstance(events, list):
             raise RuntimeError("Unexpected guild API response")
 
-        ids = [
-            str(e["EventId"]) for e in events
-            if e.get("EventId") is not None
-        ]
-
+        guild_sources = dict(old_state.get("guild_sources", {}))
         previous = set(guild_sources.get(guild_id, []))
 
-        # Первый запуск: сохраняем события без старых уведомлений
-        if guild_id not in guild_sources:
-            guild_sources[guild_id] = ids[:100]
-            continue
+        ids = []
 
         for event in events:
             event_id = str(event.get("EventId", ""))
@@ -192,26 +158,27 @@ def main():
             if not event_id:
                 continue
 
-            if event_id in previous or event_id in known_ids:
+            ids.append(event_id)
+
+            if event_id in previous:
                 continue
 
             title = f"⚔️ Событие гильдии {guild_name}"
 
-            if config.get("track_alliances") and guild_id != config.get("guild_id"):
-                title = f"⚔️ Событие альянса {config['alliance_name']}"
-
-            found[event_id] = make_message(event, title)
-            known_ids.add(event_id)
+            found.setdefault(
+                event_id,
+                make_message(event, title)
+            )
 
         guild_sources[guild_id] = list(dict.fromkeys(
-            ids + guild_sources[guild_id]
+            ids + guild_sources.get(guild_id, [])
         ))[:100]
 
-    new_state["guild_sources"] = guild_sources
+        new_state["guild_sources"] = guild_sources
 
-    # 5. Отправка уведомлений
+    # Отправка уведомлений
 
-    for event_id, message in found.items():
+    for event_id, message in sorted(found.items()):
         send_message(message)
 
     STATE_FILE.write_text(
@@ -220,7 +187,7 @@ def main():
     )
 
     print("Новых событий:", len(found))
-    print("Отслеживаемых гильдий:", len(guilds))
+    print("Отслеживаемых гильдий:", guild_count)
 
 
 if __name__ == "__main__":
