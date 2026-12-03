@@ -1,9 +1,11 @@
-
 import json
 import os
 import urllib.request
 import urllib.parse
+import uuid
 from pathlib import Path
+
+from card import make_card
 
 CONFIG_FILE = Path("config.json")
 STATE_FILE = Path("state.json")
@@ -36,6 +38,50 @@ def send_message(message):
         print("Lolka:", response.status)
 
 
+def send_card(message, png_bytes):
+    boundary = "----AlbionLolka" + uuid.uuid4().hex
+    parts = []
+
+    parts.append(
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="content"\r\n\r\n'
+        f"{message}\r\n"
+    .encode("utf-8"))
+
+    parts.append(
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="files[0]"; filename="albion-kill.png"\r\n'
+        "Content-Type: image/png\r\n\r\n"
+        .encode("utf-8") + png_bytes + b"\r\n"
+    )
+
+    parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+    body = b"".join(parts)
+
+    request = urllib.request.Request(
+        WEBHOOK,
+        data=body,
+        headers={
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "Content-Length": str(len(body))
+        },
+        method="POST"
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        print("Lolka image:", response.status)
+
+
+def send_event(event, message, config):
+    if config.get("send_images", True):
+        try:
+            png = make_card(event, config.get("guild_name", "B_E_A_R_S"))
+            send_card(message, png)
+            return
+        except Exception as error:
+            print("Не удалось создать/отправить карточку, отправляю текст:", error)
+    send_message(message)
+
+
 def get_guild_events(base, guild_id):
     params = urllib.parse.urlencode({
         "limit": 51,
@@ -53,10 +99,10 @@ def make_message(event, title):
 
     return (
         f"{title}\n"
-        f"Убийца: {killer.get('Name', 'Unknown')}\n"
-        f"Гильдия убийцы: {killer.get('GuildName', 'Нет')}\n"
-        f"Жертва: {victim.get('Name', 'Unknown')}\n"
-        f"Гильдия жертвы: {victim.get('GuildName', 'Нет')}\n"
+        f"Убийца: {killer.get('Name', 'Unknown')} "
+        f"({killer.get('GuildName', 'Нет гильдии')})\n"
+        f"Жертва: {victim.get('Name', 'Unknown')} "
+        f"({victim.get('GuildName', 'Нет гильдии')})\n"
         f"Fame: {fame:,}\n"
         f"https://europe.albiononline.com/killboard/kill/{event_id}"
     )
@@ -67,9 +113,7 @@ def main():
 
     old_state = {}
     if STATE_FILE.exists():
-        old_state = json.loads(
-            STATE_FILE.read_text(encoding="utf-8")
-        )
+        old_state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
 
     base = SERVERS.get(config.get("server", "europe"))
     if not base:
@@ -78,16 +122,13 @@ def main():
     new_state = dict(old_state)
     found = {}
 
-    # Уже известные события для защиты от повторов
     sent_order = list(dict.fromkeys(
         str(x) for x in old_state.get("sent_events", [])
     ))
     already_sent = set(sent_order)
 
-    # Учитываем старые списки событий игроков
     for player in config.get("players", []):
         player_id = player["id"]
-
         for event_type in ("kills", "deaths"):
             key = f"{player_id}_{event_type}"
             previous_ids = old_state.get(
@@ -95,36 +136,30 @@ def main():
             )
             already_sent.update(str(x) for x in previous_ids)
 
-    # Учитываем старые события гильдии
     guild_sources = dict(old_state.get("guild_sources", {}))
-
     for saved_ids in guild_sources.values():
         already_sent.update(str(x) for x in saved_ids)
 
-    # Отслеживание игроков
+    # Personal player tracking
     for player in config.get("players", []):
         player_name = player["name"]
         player_id = player["id"]
 
         for event_type in ("kills", "deaths"):
-
             if not config.get(f"track_{event_type}", True):
                 continue
 
-            events = get_json(
-                f"{base}/players/{player_id}/{event_type}"
-            )
-
+            events = get_json(f"{base}/players/{player_id}/{event_type}")
             if not isinstance(events, list):
                 raise RuntimeError("Unexpected player API response")
 
             key = f"{player_id}_{event_type}"
-
             previous = set(
-                old_state.get(key, old_state.get(event_type, []))
+                str(x) for x in old_state.get(
+                    key, old_state.get(event_type, [])
+                )
             )
 
-            # Первый запуск: сохраняем текущие события без рассылки
             if key not in old_state and event_type not in old_state:
                 new_state[key] = [
                     str(e["EventId"])
@@ -134,13 +169,10 @@ def main():
                 continue
 
             ids = []
-
             for event in events:
                 event_id = str(event.get("EventId", ""))
-
                 if not event_id:
                     continue
-
                 ids.append(event_id)
 
                 if event_id in previous or event_id in already_sent:
@@ -151,54 +183,44 @@ def main():
                     if event_type == "kills"
                     else f"💀 {player_name} погиб!"
                 )
-
                 found.setdefault(
                     event_id,
-                    make_message(event, title)
+                    (event, make_message(event, title))
                 )
 
             new_state[key] = list(dict.fromkeys(
-                ids + old_state.get(
-                    key, old_state.get(event_type, [])
-                )
+                ids + old_state.get(key, old_state.get(event_type, []))
             ))[:10]
 
-    # Отслеживание гильдии
+    # Guild tracking
     guild_count = 0
-
     if config.get("track_guilds", False):
         guild_id = config.get("guild_id")
-
         if not guild_id:
             raise RuntimeError("Guild ID is missing in config.json")
 
         guild_name = config.get("guild_name", "B_E_A_R_S")
         guild_count = 1
-
         events = get_guild_events(base, guild_id)
 
         if not isinstance(events, list):
             raise RuntimeError("Unexpected guild API response")
 
-        previous = set(guild_sources.get(guild_id, []))
+        previous = set(str(x) for x in guild_sources.get(guild_id, []))
         ids = []
 
-        # Первый запуск: запоминаем последние события гильдии
-        # и не отправляем старые уведомления
+        # First run: remember current events without sending old history
         if guild_id not in guild_sources:
             guild_sources[guild_id] = [
                 str(e["EventId"])
                 for e in events
                 if e.get("EventId") is not None
             ][:100]
-
         else:
             for event in events:
                 event_id = str(event.get("EventId", ""))
-
                 if not event_id:
                     continue
-
                 ids.append(event_id)
 
                 if event_id in previous or event_id in already_sent:
@@ -206,32 +228,21 @@ def main():
 
                 killer = event.get("Killer") or {}
                 victim = event.get("Victim") or {}
-
                 killer_guild = str(killer.get("GuildId") or "")
                 victim_guild = str(victim.get("GuildId") or "")
 
-                # Проверяем принадлежность к B_E_A_R_S
                 if killer_guild == guild_id and victim_guild == guild_id:
-                    title = (
-                        f"⚔️ Событие между участниками {guild_name}"
-                    )
-
+                    title = f"⚔️ Событие между участниками {guild_name}"
                 elif killer_guild == guild_id:
-                    title = (
-                        f"⚔️ Участник {guild_name} совершил убийство!"
-                    )
-
+                    title = f"⚔️ Участник {guild_name} совершил убийство!"
                 elif victim_guild == guild_id:
-                    title = (
-                        f"💀 Участник {guild_name} погиб!"
-                    )
-
+                    title = f"💀 Участник {guild_name} погиб!"
                 else:
                     continue
 
                 found.setdefault(
                     event_id,
-                    make_message(event, title)
+                    (event, make_message(event, title))
                 )
 
             guild_sources[guild_id] = list(dict.fromkeys(
@@ -240,17 +251,13 @@ def main():
 
         new_state["guild_sources"] = guild_sources
 
-    # Отправка уведомлений
-    for event_id, message in sorted(found.items()):
-        send_message(message)
-
+    # Send each event once. State is saved only after successful sending.
+    for event_id, (event, message) in sorted(found.items()):
+        send_event(event, message, config)
         already_sent.add(event_id)
         sent_order.append(event_id)
 
-    new_state["sent_events"] = list(dict.fromkeys(
-        sent_order
-    ))[-500:]
-
+    new_state["sent_events"] = list(dict.fromkeys(sent_order))[-500:]
     STATE_FILE.write_text(
         json.dumps(new_state, ensure_ascii=False, indent=2),
         encoding="utf-8"
@@ -258,6 +265,7 @@ def main():
 
     print("Новых событий:", len(found))
     print("Отслеживаемых гильдий:", guild_count)
+    print("Генерация карточек:", "включена" if config.get("send_images", True) else "выключена")
 
 
 if __name__ == "__main__":
