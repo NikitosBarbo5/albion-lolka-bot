@@ -1,6 +1,7 @@
 import io
 import urllib.parse
 import urllib.request
+import time
 from datetime import datetime
 from PIL import Image, ImageDraw, ImageFont
 
@@ -50,23 +51,52 @@ def item_type(item):
         return None
     return item.get("Type") or item.get("type")
 
+# Cache successful item icons for the lifetime of this run. Repeated items
+# (for example, identical gear in both panels and loot) need only one request.
+_ICON_CACHE = {}
+
 def item_icon(item, size=104):
     kind = item_type(item)
     if not kind:
         return None
-    quality = item.get("Quality") or item.get("quality")
-    url = "https://render.albiononline.com/v1/item/" + urllib.parse.quote(str(kind), safe="@_")
-    if quality:
-        url += "?" + urllib.parse.urlencode({"quality": quality})
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Albion-Lolka-Bot"})
-        with urllib.request.urlopen(req, timeout=8) as response:
-            icon = Image.open(io.BytesIO(response.read())).convert("RGBA")
+    quality = item.get("Quality") or item.get("quality") or 1
+    cache_key = (str(kind), str(quality))
+    cached = _ICON_CACHE.get(cache_key)
+    if cached is not None:
+        icon = cached.copy()
         icon.thumbnail((size, size))
         return icon
-    except Exception as error:
-        print(f"Не удалось загрузить иконку {kind}: {error}")
-        return None
+
+    url = "https://render.albiononline.com/v1/item/" + urllib.parse.quote(str(kind), safe="@_")
+    url += "?" + urllib.parse.urlencode({"quality": quality})
+    last_error = None
+
+    # Render service occasionally responds slowly or drops a request.
+    # Retry transient failures before drawing an empty slot.
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "User-Agent": "Albion-Lolka-Bot",
+                    "Accept": "image/png,image/*;q=0.9,*/*;q=0.8",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=20) as response:
+                raw = response.read()
+            icon = Image.open(io.BytesIO(raw)).convert("RGBA")
+            _ICON_CACHE[cache_key] = icon.copy()
+            icon.thumbnail((size, size))
+            return icon
+        except Exception as error:
+            last_error = error
+            if attempt < 2:
+                delay = 1 + attempt * 2
+                print(f"Повтор загрузки иконки {kind} через {delay} сек.: {error}")
+                time.sleep(delay)
+
+    print(f"Не удалось загрузить иконку {kind} после 3 попыток: {last_error}")
+    return None
 
 def draw_slot(image, draw, x, y, item, size=112, show_price=True, price_override=None):
     draw.rounded_rectangle((x, y, x + size, y + size), radius=7,
