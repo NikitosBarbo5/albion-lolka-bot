@@ -125,11 +125,7 @@ def draw_slot(image, draw, x, y, item, size=112, show_price=True, price_override
     # Put the price below the icon, never over the item artwork.
     if show_price and price is not None and price > 0:
         label = compact(price)
-        pill_w = max(42, int(draw.textlength(label, font=font(12, True))) + 16)
-        pill_x = x + (size-pill_w)//2
-        draw.rounded_rectangle((pill_x, y+size+1, pill_x+pill_w, y+size+22),
-                               radius=7, fill=(12, 13, 15), outline=(92, 76, 48), width=1)
-        draw.text((x+size//2, y+size+3), label, font=font(12, True),
+        draw.text((x+size//2, y+size+2), label, font=font(12, True),
                   fill=GOLD, anchor="mt")
 
 # Stable paper-doll positions: empty slots stay empty, so equipment never shifts.
@@ -376,13 +372,12 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None, prices=None):
 
     # Subtle vertical gradient gives the card depth without reducing contrast.
     image = Image.new("RGBA", (WIDTH, height), BG+(255,))
-    pixels = image.load()
+    gradient_draw = ImageDraw.Draw(image)
     for yy in range(height):
         t = yy / max(1, height-1)
         shade = int(8 * (1-t))
         color = (BG[0]+shade, BG[1]+shade, BG[2]+shade, 255)
-        for xx in range(WIDTH):
-            pixels[xx, yy] = color
+        gradient_draw.line((0, yy, WIDTH, yy), fill=color)
     draw = ImageDraw.Draw(image)
 
     # Upper row: killer left, combat summary in the middle, victim right.
