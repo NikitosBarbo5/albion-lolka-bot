@@ -77,7 +77,10 @@ def draw_slot(image, draw, x, y, item, size=112, show_price=True, price_override
     else:
         draw.text((x + size//2, y + size//2), "—", font=font(30, True),
                   fill=MUTED, anchor="mm")
-    count = (item or {}).get("Count", 1) or 1
+    try:
+        count = int((item or {}).get("Count", 1) or 1)
+    except (TypeError, ValueError):
+        count = 1
     if count > 1:
         draw.rounded_rectangle((x+size-42, y+size-27, x+size-4, y+size-4),
                                radius=4, fill=(8, 9, 11))
@@ -203,6 +206,12 @@ def event_time(event):
 PRICE_API = "https://europe.albion-online-data.com/api/v2/stats/prices"
 PRICE_CITIES = "Caerleon,Martlock,Lymhurst,Bridgewatch,Fort Sterling,Thetford,Brecilien"
 
+def safe_count(item):
+    try:
+        return max(1, int(item.get("Count") or 1))
+    except (TypeError, ValueError):
+        return 1
+
 def item_quality(item):
     try:
         return int(item.get("Quality") or item.get("quality") or 1)
@@ -270,7 +279,7 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
     ]
     prices = fetch_market_prices(inventory + equipment_items)
     inventory.sort(
-        key=lambda item: prices.get((item_type(item), item_quality(item)), 0) * int(item.get("Count") or 1),
+        key=lambda item: prices.get((item_type(item), item_quality(item)), 0) * safe_count(item),
         reverse=True
     )
 
@@ -363,7 +372,7 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
         y = loot_y0 + row*loot_row_h
         unit_price = prices.get((item_type(item), item_quality(item)))
         try:
-            total_price = unit_price * int(item.get("Count") or 1) if unit_price else None
+            total_price = unit_price * safe_count(item) if unit_price else None
         except (TypeError, ValueError):
             total_price = unit_price
         draw_slot(image, draw, x, y, item, loot_cell, show_price=True, price_override=total_price)
