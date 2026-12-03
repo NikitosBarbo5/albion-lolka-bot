@@ -123,6 +123,11 @@ def gear_value(player):
 
 def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
     accent = RED if side == "victim" else GREEN
+    tint = (29, 37, 31) if side == "killer" else (42, 30, 31)
+    draw.rounded_rectangle(
+        (x + 4, y + 2, x + panel_width - 4, y + 742),
+        radius=14, fill=tint, outline=accent, width=3
+    )
     name = player.get("Name") or "Неизвестный игрок"
     guild = player.get("GuildName") or "Без гильдии"
     alliance = player.get("AllianceName") or ""
