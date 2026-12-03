@@ -89,12 +89,11 @@ def draw_slot(image, draw, x, y, item, size=112, show_price=True, price_override
     # Never trust MarketValue/EstimatedPrice from the kill event: those values
     # can be stale or calculated on another server. Only show our matched AODP quote.
     price = price_override
+    # Put the price below the icon, never over the item artwork.
     if show_price and price is not None and price > 0:
         label = compact(price)
-        draw.rounded_rectangle((x+2, y+size-25, x+size-2, y+size-2),
-                               radius=3, fill=(8, 9, 11))
-        draw.text((x+size//2, y+size-14), label, font=font(13, True),
-                  fill=GOLD, anchor="mm")
+        draw.text((x+size//2, y+size+2), label, font=font(12, True),
+                  fill=GOLD, anchor="mt")
 
 # Stable paper-doll positions: empty slots stay empty, so equipment never shifts.
 GEAR_POSITIONS = {
@@ -142,13 +141,14 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
               fill=accent, anchor="mt")
 
     cell, gap = 112, 12
+    row_step = cell + 32
     grid_w = 3*cell + 2*gap
     start_x = x + (panel_width-grid_w)//2
     start_y = y + 92
     equipment = player.get("Equipment") or {}
     for slot, (col, row) in GEAR_POSITIONS.items():
         sx = start_x + col*(cell+gap)
-        sy = start_y + row*(cell+gap)
+        sy = start_y + row*row_step
         item = equipment.get(slot)
         if item:
             unit_price = prices.get((item_type(item), item_quality(item)))
@@ -157,7 +157,7 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
         else:
             draw.rounded_rectangle((sx, sy, sx+cell, sy+cell), radius=7,
                                    fill=(27, 29, 33), outline=(51, 54, 60), width=1)
-        draw.text((sx+cell//2, sy+cell+2), GEAR_LABELS[slot],
+        draw.text((sx+cell//2, sy+cell+18), GEAR_LABELS[slot],
                   font=font(10, True), fill=MUTED, anchor="mt")
 
     ip = player.get("AverageItemPower") or 0
@@ -166,7 +166,7 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
         for item in equipment.values()
         if isinstance(item, dict) and item_type(item)
     )
-    footer_y = start_y + 4*(cell+gap) + 10
+    footer_y = start_y + 4*row_step + 10
     draw.text((x+panel_width//2, footer_y), f"IP  {number(ip)}",
               font=font(23, True), fill=WHITE, anchor="mt")
     draw.text((x+panel_width//2, footer_y+36),
@@ -330,7 +330,7 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
     right_w = WIDTH - right_x - 25
     loot_cols, loot_cell, loot_gap = 10, 92, 12
     loot_rows = max(1, (len(inventory)+loot_cols-1)//loot_cols)
-    loot_row_h = loot_cell + 26
+    loot_row_h = loot_cell + 42
     participants_h = max(180, 110 + len(participants)*64)
     loot_h = 100 + loot_rows*loot_row_h
     bottom_h = max(participants_h, loot_h)
@@ -467,7 +467,7 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
         label = item_type(item) or "Предмет"
         if len(label) > 15:
             label = label[:14] + "…"
-        draw.text((x+loot_cell//2, y+loot_cell+3), label,
+        draw.text((x+loot_cell//2, y+loot_cell+19), label,
                   font=font(9), fill=MUTED, anchor="mt")
 
     draw.text((28, height-10),
