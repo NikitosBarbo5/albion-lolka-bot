@@ -64,8 +64,8 @@ def make_message(event, title):
 
 def main():
     config = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-    old_state = {}
 
+    old_state = {}
     if STATE_FILE.exists():
         old_state = json.loads(
             STATE_FILE.read_text(encoding="utf-8")
@@ -78,9 +78,31 @@ def main():
     new_state = dict(old_state)
     found = {}
 
-    # Отслеживание игроков
+    # Уже известные события для защиты от повторов
+    sent_order = list(dict.fromkeys(
+        str(x) for x in old_state.get("sent_events", [])
+    ))
+    already_sent = set(sent_order)
 
-    for player in config["players"]:
+    # Учитываем старые списки событий игроков
+    for player in config.get("players", []):
+        player_id = player["id"]
+
+        for event_type in ("kills", "deaths"):
+            key = f"{player_id}_{event_type}"
+            previous_ids = old_state.get(
+                key, old_state.get(event_type, [])
+            )
+            already_sent.update(str(x) for x in previous_ids)
+
+    # Учитываем старые события гильдии
+    guild_sources = dict(old_state.get("guild_sources", {}))
+
+    for saved_ids in guild_sources.values():
+        already_sent.update(str(x) for x in saved_ids)
+
+    # Отслеживание игроков
+    for player in config.get("players", []):
         player_name = player["name"]
         player_id = player["id"]
 
@@ -97,13 +119,16 @@ def main():
                 raise RuntimeError("Unexpected player API response")
 
             key = f"{player_id}_{event_type}"
+
             previous = set(
                 old_state.get(key, old_state.get(event_type, []))
             )
 
+            # Первый запуск: сохраняем текущие события без рассылки
             if key not in old_state and event_type not in old_state:
                 new_state[key] = [
-                    str(e["EventId"]) for e in events
+                    str(e["EventId"])
+                    for e in events
                     if e.get("EventId") is not None
                 ][:10]
                 continue
@@ -118,7 +143,7 @@ def main():
 
                 ids.append(event_id)
 
-                if event_id in previous:
+                if event_id in previous or event_id in already_sent:
                     continue
 
                 title = (
@@ -127,18 +152,26 @@ def main():
                     else f"💀 {player_name} погиб!"
                 )
 
-                found[event_id] = make_message(event, title)
+                found.setdefault(
+                    event_id,
+                    make_message(event, title)
+                )
 
             new_state[key] = list(dict.fromkeys(
-                ids + old_state.get(key, old_state.get(event_type, []))
+                ids + old_state.get(
+                    key, old_state.get(event_type, [])
+                )
             ))[:10]
 
     # Отслеживание гильдии
-
     guild_count = 0
 
     if config.get("track_guilds", False):
-        guild_id = config["guild_id"]
+        guild_id = config.get("guild_id")
+
+        if not guild_id:
+            raise RuntimeError("Guild ID is missing in config.json")
+
         guild_name = config.get("guild_name", "B_E_A_R_S")
         guild_count = 1
 
@@ -147,39 +180,76 @@ def main():
         if not isinstance(events, list):
             raise RuntimeError("Unexpected guild API response")
 
-        guild_sources = dict(old_state.get("guild_sources", {}))
         previous = set(guild_sources.get(guild_id, []))
-
         ids = []
 
-        for event in events:
-            event_id = str(event.get("EventId", ""))
+        # Первый запуск: запоминаем последние события гильдии
+        # и не отправляем старые уведомления
+        if guild_id not in guild_sources:
+            guild_sources[guild_id] = [
+                str(e["EventId"])
+                for e in events
+                if e.get("EventId") is not None
+            ][:100]
 
-            if not event_id:
-                continue
+        else:
+            for event in events:
+                event_id = str(event.get("EventId", ""))
 
-            ids.append(event_id)
+                if not event_id:
+                    continue
 
-            if event_id in previous:
-                continue
+                ids.append(event_id)
 
-            title = f"⚔️ Событие гильдии {guild_name}"
+                if event_id in previous or event_id in already_sent:
+                    continue
 
-            found.setdefault(
-                event_id,
-                make_message(event, title)
-            )
+                killer = event.get("Killer") or {}
+                victim = event.get("Victim") or {}
 
-        guild_sources[guild_id] = list(dict.fromkeys(
-            ids + guild_sources.get(guild_id, [])
-        ))[:100]
+                killer_guild = str(killer.get("GuildId") or "")
+                victim_guild = str(victim.get("GuildId") or "")
+
+                # Проверяем принадлежность к B_E_A_R_S
+                if killer_guild == guild_id and victim_guild == guild_id:
+                    title = (
+                        f"⚔️ Событие между участниками {guild_name}"
+                    )
+
+                elif killer_guild == guild_id:
+                    title = (
+                        f"⚔️ Участник {guild_name} совершил убийство!"
+                    )
+
+                elif victim_guild == guild_id:
+                    title = (
+                        f"💀 Участник {guild_name} погиб!"
+                    )
+
+                else:
+                    continue
+
+                found.setdefault(
+                    event_id,
+                    make_message(event, title)
+                )
+
+            guild_sources[guild_id] = list(dict.fromkeys(
+                ids + guild_sources.get(guild_id, [])
+            ))[:100]
 
         new_state["guild_sources"] = guild_sources
 
     # Отправка уведомлений
-
     for event_id, message in sorted(found.items()):
         send_message(message)
+
+        already_sent.add(event_id)
+        sent_order.append(event_id)
+
+    new_state["sent_events"] = list(dict.fromkeys(
+        sent_order
+    ))[-500:]
 
     STATE_FILE.write_text(
         json.dumps(new_state, ensure_ascii=False, indent=2),
