@@ -1,0 +1,15 @@
+
+{
+  "server": "europe",
+  "players": [
+    {
+      "name": "NikitosBarbo5",
+      "id": "KfRv44QXTxazKVyJ6AmXNQ"
+    }
+  ],
+  "track_kills": true,
+  "track_deaths": true,
+  "track_guilds": true,
+  "track_alliances": true,
+  "send_images": true
+}
