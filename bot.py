@@ -180,9 +180,9 @@ def main():
                     continue
 
                 title = (
-                    f"⚔️ {player_name} совершил убийство!"
+                    f"✅ {player_name} совершил убийство!"
                     if event_type == "kills"
-                    else f"💀 {player_name} погиб!"
+                    else f"❌ {player_name} погиб!"
                 )
                 found.setdefault(
                     event_id,
@@ -235,9 +235,9 @@ def main():
                 if killer_guild == guild_id and victim_guild == guild_id:
                     title = f"⚔️ Событие между участниками {guild_name}"
                 elif killer_guild == guild_id:
-                    title = f"⚔️ Участник {guild_name} совершил убийство!"
+                    title = f"✅ Участник {guild_name} совершил убийство!"
                 elif victim_guild == guild_id:
-                    title = f"💀 Участник {guild_name} погиб!"
+                    title = f"❌ Участник {guild_name} погиб!"
                 else:
                     continue
 
