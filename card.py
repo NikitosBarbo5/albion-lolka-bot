@@ -121,8 +121,8 @@ def gear_value(player):
     return total
 
 def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
-    accent = GREEN if side == "guild" else RED
-    tint = (29, 37, 31) if side == "guild" else (42, 30, 31)
+    accent = GREEN if side == "killer" else RED
+    tint = (29, 37, 31) if side == "killer" else (42, 30, 31)
     draw.rounded_rectangle(
         (x + 4, y + 2, x + panel_width - 4, y + 742),
         radius=14, fill=tint, outline=accent, width=3
@@ -134,7 +134,7 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
     draw.text((x + panel_width//2, y+10), title, font=font(30, True),
               fill=accent, anchor="mt")
     guild_text = f"[{alliance}] {guild}" if alliance else guild
-    role_text = "УЧАСТНИК ГИЛЬДИИ" if side == "guild" else "ПРОТИВНИК"
+    role_text = "УБИЙЦА" if side == "killer" else "ПОГИБШИЙ"
     draw.text((x + panel_width//2, y+52), guild_text, font=font(17),
               fill=MUTED, anchor="mt")
     draw.text((x + panel_width//2, y+76), role_text, font=font(13, True),
@@ -390,8 +390,11 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None, prices=None):
         left_side = "guild" if killer_is_guild else "enemy"
         right_side = "guild" if victim_is_guild else "enemy"
 
-    draw_gear_panel(image, draw, left_player, 35, top_y+12, 525, left_side, prices)
-    draw_gear_panel(image, draw, right_player, 1240, top_y+12, 525, right_side, prices)
+    # Position is based on guild membership; color is based on combat role.
+    left_role = "killer" if left_player is killer else "victim"
+    right_role = "killer" if right_player is killer else "victim"
+    draw_gear_panel(image, draw, left_player, 35, top_y+12, 525, left_role, prices)
+    draw_gear_panel(image, draw, right_player, 1240, top_y+12, 525, right_role, prices)
 
     cx = 900
     draw.text((cx, top_y+76), result_label, font=font(40, True),
