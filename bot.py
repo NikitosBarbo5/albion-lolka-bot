@@ -6,7 +6,7 @@ import uuid
 import time
 from pathlib import Path
 
-from card import make_card
+from card import make_card, fetch_market_prices, safe_count, item_type, item_quality
 
 CONFIG_FILE = Path("config.json")
 STATE_FILE = Path("state.json")
@@ -115,11 +115,11 @@ def send_card(message, png_bytes):
         print("Lolka image:", response.status)
 
 
-def send_event(event, message, config):
+def send_event(event, message, config, prices=None):
     if config.get("send_images", True):
         try:
             outcome = "death" if "погиб" in message.lower() else "kill"
-            png = make_card(event, config.get("guild_name", "B_E_A_R_S"), outcome=outcome)
+            png = make_card(event, config.get("guild_name", "B_E_A_R_S"), outcome=outcome, prices=prices)
             send_card(message, png)
             return
         except Exception as error:
@@ -136,21 +136,73 @@ def get_guild_events(base, guild_id):
     return get_json(f"{base}/events?{params}")
 
 
+def format_ip(player):
+    try:
+        return f"{int(round(float(player.get('AverageItemPower') or 0)))} IP"
+    except (TypeError, ValueError):
+        return "— IP"
+
+
+def format_silver(value):
+    if value is None or value <= 0:
+        return None
+    if value >= 1_000_000:
+        return f"{value / 1_000_000:.1f}".replace(".", ",").rstrip("0").rstrip(",") + "М"
+    if value >= 1_000:
+        return f"{value / 1_000:.0f}к"
+    return f"{int(round(value)):,}".replace(",", " ")
+
+
 def make_message(event, title):
     killer = event.get("Killer") or {}
     victim = event.get("Victim") or {}
-    fame = event.get("TotalVictimKillFame", 0)
-    event_id = event.get("EventId")
+    fame = event.get("TotalVictimKillFame", 0) or 0
+    is_death = "погиб" in title.lower()
 
-    return (
-        f"{title}\n"
-        f"Убийца: {killer.get('Name', 'Unknown')} "
-        f"({killer.get('GuildName', 'Нет гильдии')})\n"
-        f"Жертва: {victim.get('Name', 'Unknown')} "
-        f"({victim.get('GuildName', 'Нет гильдии')})\n"
-        f"Fame: {fame:,}\n"
-        f"https://europe.albiononline.com/killboard/kill/{event_id}"
+    # Estimated loss = victim's inventory plus equipped items.
+    items = [
+        item for item in (victim.get("Inventory") or [])
+        if isinstance(item, dict) and item_type(item)
+    ]
+    items.extend(
+        item for item in (victim.get("Equipment") or {}).values()
+        if isinstance(item, dict) and item_type(item)
     )
+    prices = fetch_market_prices(items)
+    silver_value = sum(
+        prices.get((item_type(item), item_quality(item)), 0) * safe_count(item)
+        for item in items
+    )
+    silver = format_silver(silver_value)
+
+    killer_name = killer.get("Name") or "Неизвестный игрок"
+    victim_name = victim.get("Name") or "Неизвестный игрок"
+    if is_death:
+        fight_line = (
+            f"{victim_name} ({format_ip(victim)}) погиб от "
+            f"{killer_name} ({format_ip(killer)})"
+        )
+        money_line = (
+            f"💰 Потерял ~{silver} серебра"
+            if silver else "💰 Оценка потери серебра недоступна"
+        )
+        message = f"{title}\n{fight_line}\n{money_line}"
+    else:
+        fight_line = (
+            f"{killer_name} ({format_ip(killer)}) убил "
+            f"{victim_name} ({format_ip(victim)})"
+        )
+        money_line = (
+            f"💰 ~{silver} серебра"
+            if silver else "💰 Оценка серебра недоступна"
+        )
+        message = (
+            f"{title}\n{fight_line}\n"
+            f"{money_line}     ⭐ {fame:,}".replace(",", " ")
+            + " славы"
+        )
+
+    return message, prices
 
 
 def main():
@@ -232,7 +284,7 @@ def main():
                 )
                 found.setdefault(
                     event_id,
-                    (event, make_message(event, title))
+                    (event, *make_message(event, title))
                 )
 
             new_state[key] = list(dict.fromkeys(
@@ -289,7 +341,7 @@ def main():
 
                 found.setdefault(
                     event_id,
-                    (event, make_message(event, title))
+                    (event, *make_message(event, title))
                 )
 
             guild_sources[guild_id] = list(dict.fromkeys(
@@ -299,8 +351,8 @@ def main():
         new_state["guild_sources"] = guild_sources
 
     # Send each event once. State is saved only after successful sending.
-    for event_id, (event, message) in sorted(found.items()):
-        send_event(event, message, config)
+    for event_id, (event, message, prices) in sorted(found.items()):
+        send_event(event, message, config, prices)
         already_sent.add(event_id)
         sent_order.append(event_id)
 
