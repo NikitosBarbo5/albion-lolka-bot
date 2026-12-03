@@ -305,7 +305,7 @@ def event_is_kill(event, guild_name, outcome=None):
     killer = event.get("Killer") or {}
     return str(killer.get("GuildName") or "").casefold() == str(guild_name).casefold()
 
-def make_card(event, guild_name="B_E_A_R_S", outcome=None):
+def make_card(event, guild_name="B_E_A_R_S", outcome=None, prices=None):
     victim = event.get("Victim") or {}
     killer = event.get("Killer") or {}
     fame = event.get("TotalVictimKillFame", 0) or 0
@@ -317,7 +317,8 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None):
         for item in (player.get("Equipment") or {}).values()
         if isinstance(item, dict) and item_type(item)
     ]
-    prices = fetch_market_prices(inventory + equipment_items)
+    if prices is None:
+        prices = fetch_market_prices(inventory + equipment_items)
     inventory.sort(
         key=lambda item: prices.get((item_type(item), item_quality(item)), 0) * safe_count(item),
         reverse=True
