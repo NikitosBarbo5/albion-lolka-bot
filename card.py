@@ -214,7 +214,7 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
     )
     ip_label = number(ip)
     ip_font = font(25, True)
-    ip_label_font = font(12, True)
+    ip_label_font = font(16, True)
     ip_value_width = draw.textbbox((0, 0), ip_label, font=ip_font)[2]
     ip_group_width = 22 + 8 + ip_value_width
     ip_group_x = left_block_x + (block_w - ip_group_width) // 2
