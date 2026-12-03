@@ -68,7 +68,7 @@ def item_icon(item, size=104):
         print(f"Не удалось загрузить иконку {kind}: {error}")
         return None
 
-def draw_slot(image, draw, x, y, item, size=112, show_price=True):
+def draw_slot(image, draw, x, y, item, size=112, show_price=True, price_override=None):
     draw.rounded_rectangle((x, y, x + size, y + size), radius=7,
                            fill=SLOT, outline=(91, 94, 101), width=2)
     icon = item_icon(item, size - 8)
@@ -77,22 +77,15 @@ def draw_slot(image, draw, x, y, item, size=112, show_price=True):
     else:
         draw.text((x + size//2, y + size//2), "—", font=font(30, True),
                   fill=MUTED, anchor="mm")
-    quality = (item or {}).get("Quality") or (item or {}).get("quality")
-    quality_names = {1: "I", 2: "II", 3: "III", 4: "IV", 5: "V"}
-    if quality:
-        try:
-            q = quality_names.get(int(quality), str(quality))
-            draw.rounded_rectangle((x+4, y+4, x+34, y+27), radius=4, fill=(8, 9, 11))
-            draw.text((x+19, y+15), q, font=font(13, True), fill=WHITE, anchor="mm")
-        except (TypeError, ValueError):
-            pass
     count = (item or {}).get("Count", 1) or 1
     if count > 1:
         draw.rounded_rectangle((x+size-42, y+size-27, x+size-4, y+size-4),
                                radius=4, fill=(8, 9, 11))
         draw.text((x+size-23, y+size-15), str(count), font=font(13, True),
                   fill=WHITE, anchor="mm")
-    price = (item or {}).get("MarketValue") or (item or {}).get("EstimatedPrice") or (item or {}).get("Price")
+    price = price_override
+    if price is None:
+        price = (item or {}).get("MarketValue") or (item or {}).get("EstimatedPrice") or (item or {}).get("Price")
     if show_price and price:
         label = compact(price)
         draw.rounded_rectangle((x+2, y+size-25, x+size-2, y+size-2),
@@ -102,9 +95,10 @@ def draw_slot(image, draw, x, y, item, size=112, show_price=True):
 
 # Stable paper-doll positions: empty slots stay empty, so equipment never shifts.
 GEAR_POSITIONS = {
-    "Head": (1, 0), "MainHand": (0, 1), "Armor": (1, 1), "OffHand": (2, 1),
-    "Bag": (0, 2), "Shoes": (1, 2), "Cape": (2, 2),
-    "Potion": (0, 3), "Mount": (1, 3), "Food": (2, 3),
+    "Bag": (0, 0), "Head": (1, 0), "Cape": (2, 0),
+    "MainHand": (0, 1), "Armor": (1, 1), "OffHand": (2, 1),
+    "Potion": (0, 2), "Shoes": (1, 2), "Food": (2, 2),
+    "Mount": (1, 3),
 }
 GEAR_LABELS = {
     "Head": "ГОЛОВА", "MainHand": "ОРУЖИЕ", "Armor": "БРОНЯ",
@@ -124,7 +118,7 @@ def gear_value(player):
                 pass
     return total
 
-def draw_gear_panel(image, draw, player, x, y, panel_width, side):
+def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
     accent = RED if side == "victim" else GREEN
     name = player.get("Name") or "Неизвестный игрок"
     guild = player.get("GuildName") or "Без гильдии"
@@ -146,7 +140,7 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side):
         sy = start_y + row*(cell+gap)
         item = equipment.get(slot)
         if item:
-            draw_slot(image, draw, sx, sy, item, cell, show_price=False)
+            draw_slot(image, draw, sx, sy, item, cell, show_price=False, price_override=prices.get((item_type(item), item_quality(item))))
         else:
             draw.rounded_rectangle((sx, sy, sx+cell, sy+cell), radius=7,
                                    fill=(27, 29, 33), outline=(51, 54, 60), width=1)
@@ -154,7 +148,7 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side):
                   font=font(10, True), fill=MUTED, anchor="mt")
 
     ip = player.get("AverageItemPower") or 0
-    price = gear_value(player)
+    price = sum(prices.get((item_type(item), item_quality(item)), 0) for item in equipment.values() if isinstance(item, dict) and item_type(item))
     footer_y = start_y + 4*(cell+gap) + 10
     draw.text((x+panel_width//2, footer_y), f"IP  {number(ip)}",
               font=font(23, True), fill=WHITE, anchor="mt")
@@ -205,13 +199,80 @@ def event_time(event):
     except Exception:
         return str(stamp) or "Время неизвестно"
 
-def make_card(event, guild_name="B_E_A_R_S"):
+
+PRICE_API = "https://europe.albion-online-data.com/api/v2/stats/prices"
+PRICE_CITIES = "Caerleon,Martlock,Lymhurst,Bridgewatch,Fort Sterling,Thetford,Brecilien"
+
+def item_quality(item):
+    try:
+        return int(item.get("Quality") or item.get("quality") or 1)
+    except (TypeError, ValueError):
+        return 1
+
+def fetch_market_prices(items):
+    """Batch-fetch fresh Europe prices from Albion Data Project."""
+    import json
+    from datetime import timezone
+    ids = sorted({item_type(x) for x in items if isinstance(x, dict) and item_type(x)})
+    prices = {}
+    for offset in range(0, len(ids), 80):
+        batch = ids[offset:offset + 80]
+        url = (PRICE_API + "/" + urllib.parse.quote(",".join(batch), safe=",@_")
+               + ".json?" + urllib.parse.urlencode({
+                   "locations": PRICE_CITIES, "qualities": "1,2,3,4,5"
+               }))
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "Albion-Lolka-Bot"})
+            with urllib.request.urlopen(request, timeout=20) as response:
+                rows = json.loads(response.read())
+            for row in rows if isinstance(rows, list) else []:
+                item_id = row.get("item_id")
+                quality = int(row.get("quality") or 1)
+                price = row.get("sell_price_min") or row.get("buy_price_max") or 0
+                stamp = row.get("sell_price_min_date") or row.get("buy_price_max_date") or ""
+                if not item_id or not price or not stamp:
+                    continue
+                try:
+                    seen = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+                    if seen.tzinfo is None:
+                        seen = seen.replace(tzinfo=timezone.utc)
+                    age_days = (datetime.now(seen.tzinfo) - seen).total_seconds() / 86400
+                    if age_days > 7:
+                        continue
+                    freshness = seen.timestamp()
+                except Exception:
+                    continue
+                key = (item_id, quality)
+                old = prices.get(key)
+                if old is None or freshness > old[1] or (freshness == old[1] and float(price) < old[0]):
+                    prices[key] = (float(price), freshness)
+        except Exception as error:
+            print("Ошибка получения цен AODP:", error)
+    return {key: value[0] for key, value in prices.items()}
+
+def event_is_kill(event, guild_name, outcome=None):
+    if outcome in ("kill", "death"):
+        return outcome == "kill"
+    killer = event.get("Killer") or {}
+    return str(killer.get("GuildName") or "").casefold() == str(guild_name).casefold()
+
+def make_card(event, guild_name="B_E_A_R_S", outcome=None):
     victim = event.get("Victim") or {}
     killer = event.get("Killer") or {}
     fame = event.get("TotalVictimKillFame", 0) or 0
     participants, total_damage = get_participants(event)
     inventory = [item for item in (victim.get("Inventory") or [])
                  if isinstance(item, dict) and item_type(item)]
+    equipment_items = [
+        item for player in (victim, killer)
+        for item in (player.get("Equipment") or {}).values()
+        if isinstance(item, dict) and item_type(item)
+    ]
+    prices = fetch_market_prices(inventory + equipment_items)
+    inventory.sort(
+        key=lambda item: prices.get((item_type(item), item_quality(item)), 0) * int(item.get("Count") or 1),
+        reverse=True
+    )
 
     top_y, top_h = 24, 770
     bottom_y = top_y + top_h + 18
@@ -229,20 +290,25 @@ def make_card(event, guild_name="B_E_A_R_S"):
     image = Image.new("RGBA", (WIDTH, height), BG+(255,))
     draw = ImageDraw.Draw(image)
 
-    # Upper row: victim left, combat summary in the middle, killer right.
+    # Upper row: killer left, combat summary in the middle, victim right.
     draw.rounded_rectangle((24, top_y, WIDTH-24, top_y+top_h),
                            radius=18, fill=PANEL_ALT, outline=BORDER, width=2)
     draw.line((575, top_y+22, 575, top_y+top_h-22), fill=BORDER, width=2)
     draw.line((1225, top_y+22, 1225, top_y+top_h-22), fill=BORDER, width=2)
 
-    draw_gear_panel(image, draw, victim, 35, top_y+12, 525, "victim")
-    draw_gear_panel(image, draw, killer, 1240, top_y+12, 525, "killer")
+    draw_gear_panel(image, draw, killer, 35, top_y+12, 525, "killer", prices)
+    draw_gear_panel(image, draw, victim, 1240, top_y+12, 525, "victim", prices)
 
     cx = 900
+    is_kill = event_is_kill(event, guild_name, outcome)
+    result_label = "УБИЙСТВО" if is_kill else "СМЕРТЬ"
+    result_color = GREEN if is_kill else RED
+    draw.text((cx, top_y+20), result_label, font=font(31, True),
+              fill=result_color, anchor="mm")
     draw.text((cx, top_y+55), "СЕРЕБРО В СУМКЕ", font=font(16, True),
               fill=MUTED, anchor="mm")
-    silver = victim.get("Silver") or victim.get("SilverAmount") or 0
-    draw.text((cx, top_y+91), number(silver) if silver else "—",
+    silver = victim.get("Silver") or victim.get("SilverAmount") or victim.get("SilverInBag")
+    draw.text((cx, top_y+91), number(silver) if silver is not None else "Нет данных",
               font=font(34, True), fill=GOLD, anchor="mm")
     draw.text((cx, top_y+164), "СЛАВА", font=font(16, True),
               fill=MUTED, anchor="mm")
@@ -295,7 +361,12 @@ def make_card(event, guild_name="B_E_A_R_S"):
         col, row = i % loot_cols, i // loot_cols
         x = loot_x0 + col*(loot_cell+loot_gap)
         y = loot_y0 + row*loot_row_h
-        draw_slot(image, draw, x, y, item, loot_cell, show_price=True)
+        unit_price = prices.get((item_type(item), item_quality(item)))
+        try:
+            total_price = unit_price * int(item.get("Count") or 1) if unit_price else None
+        except (TypeError, ValueError):
+            total_price = unit_price
+        draw_slot(image, draw, x, y, item, loot_cell, show_price=True, price_override=total_price)
         label = item_type(item) or "Предмет"
         if len(label) > 15:
             label = label[:14] + "…"
@@ -303,7 +374,7 @@ def make_card(event, guild_name="B_E_A_R_S"):
                   font=font(9), fill=MUTED, anchor="mt")
 
     draw.text((28, height-10),
-              "Цены показываются только при наличии рыночных данных в событии; API Albion не передаёт их в kill event.",
+              "Цены: Albion Data Project Europe, свежее наблюдение за последние 7 дней. Серебро персонажа kill API не передаёт.",
               font=font(11), fill=(112, 115, 121), anchor="ls")
     output = io.BytesIO()
     image.convert("RGB").save(output, format="PNG", optimize=True)
