@@ -41,7 +41,7 @@ print(
     event.get("TotalVictimKillFame", 0),
 )
 
-png = make_card(event, "B_E_A_R_S")
+png = make_card(event, "B_E_A_R_S", outcome="kill")
 send_card(
     f"🧪 ТЕСТ КАРТОЧКИ ПО ПОСЛЕДНЕМУ УБИЙСТВУ · Event #{event_id}\n"
     "Тестовый повтор события, не новое убийство.",
