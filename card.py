@@ -100,12 +100,10 @@ def item_icon(item, size=104):
     return None
 
 def draw_slot(image, draw, x, y, item, size=112, show_price=True, price_override=None):
-    # Deep beveled frame inspired by Albion's inventory slots.
-    draw.rounded_rectangle((x, y, x + size, y + size), radius=10,
-                           fill=(10, 12, 15), outline=(126, 111, 78), width=2)
-    draw.rounded_rectangle((x+3, y+3, x+size-3, y+size-3), radius=8,
-                           fill=(25, 28, 33), outline=(65, 69, 76), width=2)
-    draw.line((x+10, y+5, x+size-10, y+5), fill=(91, 83, 66), width=1)
+    draw.rounded_rectangle((x, y, x + size, y + size), radius=9,
+                           fill=(18, 20, 23), outline=(104, 108, 116), width=2)
+    draw.rounded_rectangle((x+3, y+3, x+size-3, y+size-3), radius=7,
+                           fill=SLOT, outline=(48, 52, 59), width=1)
     icon = item_icon(item, size - 8)
     if icon:
         image.alpha_composite(icon, (x + (size-icon.width)//2, y + (size-icon.height)//2))
@@ -143,18 +141,6 @@ GEAR_LABELS = {
     "Cape": "ПЛАЩ", "Potion": "ЗЕЛЬЕ", "Mount": "Т/С", "Food": "ЕДА",
 }
 
-def draw_panel_shadow(image, bounds, radius=18, blur=18, alpha=115):
-    shadow = Image.new("RGBA", image.size, (0, 0, 0, 0))
-    shadow_draw = ImageDraw.Draw(shadow)
-    x1, y1, x2, y2 = bounds
-    shadow_draw.rounded_rectangle(
-        (x1+2, y1+7, x2+2, y2+7),
-        radius=radius, fill=(0, 0, 0, alpha)
-    )
-    shadow = shadow.filter(ImageFilter.GaussianBlur(blur))
-    image.alpha_composite(shadow)
-
-
 def gear_value(player):
     total = 0
     equipment = player.get("Equipment") or {}
@@ -172,38 +158,26 @@ def draw_gear_panel(image, draw, player, x, y, panel_width, side, prices):
     tint = (29, 37, 31) if side == "killer" else (42, 30, 31)
     draw.rounded_rectangle(
         (x + 4, y + 2, x + panel_width - 4, y + 742),
-        radius=18, fill=tint, outline=accent, width=3
-    )
-    draw.rounded_rectangle(
-        (x + 11, y + 9, x + panel_width - 11, y + 735),
-        radius=14, outline=(77, 80, 78), width=1
-    )
-    draw.rounded_rectangle(
-        (x + 18, y + 14, x + panel_width - 18, y + 19),
-        radius=2, fill=accent
+        radius=14, fill=tint, outline=accent, width=3
     )
     name = player.get("Name") or "Неизвестный игрок"
     guild = player.get("GuildName") or "Без гильдии"
     alliance = player.get("AllianceName") or ""
     title = f"{name}"
-    draw.text((x + panel_width//2, y+17), title, font=font(31, True),
-              fill=WHITE, anchor="mt", stroke_width=1, stroke_fill=(0, 0, 0))
+    draw.text((x + panel_width//2, y+10), title, font=font(30, True),
+              fill=accent, anchor="mt")
     guild_text = f"[{alliance}] {guild}" if alliance else guild
-    draw.text((x + panel_width//2, y+57), guild_text, font=font(16),
-              fill=MUTED, anchor="mt")
     role_text = "УБИЙЦА" if side == "killer" else "ПОГИБШИЙ"
-    pill_w = 116
-    pill_x = x + (panel_width-pill_w)//2
-    draw.rounded_rectangle((pill_x, y+82, pill_x+pill_w, y+108),
-                           radius=12, fill=(17, 20, 22), outline=accent, width=1)
-    draw.text((x + panel_width//2, y+95), role_text, font=font(12, True),
-              fill=accent, anchor="mm")
+    draw.text((x + panel_width//2, y+52), guild_text, font=font(17),
+              fill=MUTED, anchor="mt")
+    draw.text((x + panel_width//2, y+76), role_text, font=font(13, True),
+              fill=accent, anchor="mt")
 
     cell, gap = 112, 12
     row_step = cell + 32
     grid_w = 3*cell + 2*gap
     start_x = x + (panel_width-grid_w)//2
-    start_y = y + 116
+    start_y = y + 92
     equipment = player.get("Equipment") or {}
     for slot, (col, row) in GEAR_POSITIONS.items():
         sx = start_x + col*(cell+gap)
@@ -407,9 +381,8 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None, prices=None):
     draw = ImageDraw.Draw(image)
 
     # Upper row: killer left, combat summary in the middle, victim right.
-    draw_panel_shadow(image, (24, top_y, WIDTH-24, top_y+top_h), radius=20, blur=22, alpha=145)
     draw.rounded_rectangle((24, top_y, WIDTH-24, top_y+top_h),
-                           radius=20, fill=PANEL_ALT, outline=(116, 99, 65), width=2)
+                           radius=20, fill=PANEL_ALT, outline=(91, 86, 70), width=2)
     draw.rounded_rectangle((30, top_y+6, WIDTH-30, top_y+top_h-6),
                            radius=16, outline=(48, 51, 56), width=1)
     draw.line((55, top_y+3, WIDTH-55, top_y+3), fill=(125, 105, 68), width=2)
@@ -463,15 +436,11 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None, prices=None):
     # Position is based on guild membership; color is based on combat role.
     left_role = "killer" if left_player is killer else "victim"
     right_role = "killer" if right_player is killer else "victim"
-    draw_panel_shadow(image, (35, top_y+12, 560, top_y+754), radius=18, blur=14, alpha=90)
-    draw_panel_shadow(image, (1240, top_y+12, 1765, top_y+754), radius=18, blur=14, alpha=90)
     draw_gear_panel(image, draw, left_player, 35, top_y+12, 525, left_role, prices)
     draw_gear_panel(image, draw, right_player, 1240, top_y+12, 525, right_role, prices)
 
     cx = 900
-    draw.rounded_rectangle((790, top_y+39, 1010, top_y+111), radius=18,
-                           fill=(18, 21, 24), outline=result_color, width=2)
-    draw.text((cx, top_y+76), result_label, font=font(37, True),
+    draw.text((cx, top_y+76), result_label, font=font(40, True),
               fill=result_color, anchor="mm")
     # Kill events do not expose the character's currency balance.
     # Estimate the bag's value from the actual inventory and observed Europe market prices.
@@ -488,60 +457,48 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None, prices=None):
         1 for item in bag_contents
         if prices.get((item_type(item), item_quality(item))) is not None
     )
-    draw.rounded_rectangle((760, top_y+127, 1040, top_y+245), radius=16,
-                           fill=(31, 33, 36), outline=(82, 75, 59), width=1)
-    draw.text((cx, top_y+150), "СУМКА + ЭКИПИРОВКА", font=font(15, True),
+    draw.text((cx, top_y+145), "СУМКА + ЭКИПИРОВКА", font=font(16, True),
               fill=MUTED, anchor="mm")
     bag_label = ("~" + compact(bag_value)) if bag_value else "Нет рыночных цен"
-    draw.text((cx, top_y+190), bag_label,
-              font=font(37 if bag_value else 19, True), fill=GOLD, anchor="mm")
+    draw.text((cx, top_y+181), bag_label,
+              font=font(34 if bag_value else 20, True), fill=GOLD, anchor="mm")
     coverage = f"Оценено предметов: {priced_items}/{len(bag_contents)}"
-    draw.text((cx, top_y+224), coverage, font=font(11),
+    draw.text((cx, top_y+220), coverage, font=font(12),
               fill=MUTED, anchor="mm")
-    draw.rounded_rectangle((760, top_y+260, 1040, top_y+363), radius=16,
-                           fill=(31, 33, 36), outline=(65, 69, 76), width=1)
-    draw.text((cx, top_y+283), "СЛАВА", font=font(14, True),
+    draw.text((cx, top_y+275), "СЛАВА", font=font(16, True),
               fill=MUTED, anchor="mm")
-    draw.text((cx, top_y+326), number(fame), font=font(43, True),
+    draw.text((cx, top_y+315), number(fame), font=font(42, True),
               fill=WHITE, anchor="mm")
-    draw.rounded_rectangle((760, top_y+382, 1040, top_y+477), radius=16,
-                           fill=(29, 38, 31), outline=(87, 125, 79), width=2)
-    draw.line((780, top_y+387, 1020, top_y+387), fill=(128, 158, 105), width=2)
+    draw.rounded_rectangle((790, top_y+385, 1010, top_y+485), radius=14,
+                           fill=(35, 39, 34), outline=(87, 105, 72), width=2)
     draw.text((cx, top_y+416), guild_name, font=font(25, True),
               fill=GREEN, anchor="mm")
     draw.text((cx, top_y+455), "GUILD", font=font(12, True),
               fill=MUTED, anchor="mm")
     count = event.get("numberOfParticipants") or len(participants) or 0
-    draw.rounded_rectangle((760, top_y+493, 1040, top_y+728), radius=16,
-                           fill=(27, 30, 34), outline=(65, 69, 76), width=1)
-    draw.text((cx, top_y+520), "ТИП СОБЫТИЯ", font=font(13, True),
+    draw.text((cx, top_y+520), "ТИП СОБЫТИЯ", font=font(15, True),
               fill=MUTED, anchor="mm")
     group_type = "Трио" if count == 3 else (f"{count} участн." if count else "Убийство")
-    draw.text((cx, top_y+555), group_type, font=font(24, True),
+    draw.text((cx, top_y+555), group_type, font=font(25, True),
               fill=WHITE, anchor="mm")
-    draw.line((790, top_y+581, 1010, top_y+581), fill=(65, 69, 76), width=1)
-    draw.text((cx, top_y+610), event_time(event), font=font(18, True),
+    draw.text((cx, top_y+610), event_time(event), font=font(19),
               fill=GOLD, anchor="mm")
-    location = str(event.get("KillArea") or "Локация неизвестна").replace("_", " ")
-    draw.text((cx, top_y+650), location, font=font(16), fill=MUTED, anchor="mm")
+    draw.text((cx, top_y+650), str(event.get("KillArea") or "Локация неизвестна").replace("_", " "),
+              font=font(18), fill=MUTED, anchor="mm")
     draw.text((cx, top_y+695), f"СОБЫТИЕ  #{event.get('EventId', '—')}",
-              font=font(13, True), fill=(123, 127, 135), anchor="mm")
+              font=font(14, True), fill=MUTED, anchor="mm")
 
     # Bottom-left: group contribution. Bottom-right: dropped loot grid.
-    draw_panel_shadow(image, (24, bottom_y, 555, height-28), radius=16, blur=16, alpha=105)
-    draw_panel_shadow(image, (575, bottom_y, WIDTH-24, height-28), radius=16, blur=16, alpha=105)
     draw.rounded_rectangle((24, bottom_y, 555, height-28), radius=16,
-                           fill=PANEL, outline=(91, 83, 65), width=2)
+                           fill=PANEL, outline=BORDER, width=2)
     draw.rounded_rectangle((575, bottom_y, WIDTH-24, height-28), radius=16,
-                           fill=PANEL, outline=(91, 83, 65), width=2)
-    draw.line((45, bottom_y+62, 535, bottom_y+62), fill=(76, 72, 62), width=1)
-    draw.line((596, bottom_y+62, WIDTH-45, bottom_y+62), fill=(76, 72, 62), width=1)
-    draw.text((48, bottom_y+24), f"УЧАСТНИКИ ГРУППЫ · {len(participants)}",
-              font=font(21, True), fill=GOLD)
+                           fill=PANEL, outline=BORDER, width=2)
+    draw.text((48, bottom_y+24), f"ГРУППА: {len(participants)} ЧЕЛ.",
+              font=font(22, True), fill=GOLD)
     loot_total = sum(prices.get((item_type(item), item_quality(item)), 0) * safe_count(item) for item in inventory)
     loot_total_text = compact(loot_total) if loot_total else "нет цен"
-    draw.text((605, bottom_y+24), f"ДОБЫЧА · {len(inventory)} ПРЕДМ.  ·  ~{loot_total_text} СЕРЕБРА",
-              font=font(20, True), fill=GOLD)
+    draw.text((605, bottom_y+24), f"ДОБЫЧА: {len(inventory)} ШТ.  ·  ~{loot_total_text} СЕРЕБРА",
+              font=font(22, True), fill=GOLD)
 
     py = bottom_y+78
     if not participants:
