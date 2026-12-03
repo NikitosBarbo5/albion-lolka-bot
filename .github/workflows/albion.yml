@@ -5,6 +5,9 @@ on:
     # Shift away from busy minute 0; GitHub supports a minimum 5-minute interval.
     - cron: "3-58/5 * * * *"
   workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/albion.yml"
 
 permissions:
   contents: write
