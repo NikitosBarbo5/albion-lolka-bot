@@ -159,19 +159,25 @@ def make_message(event, title):
     fame = event.get("TotalVictimKillFame", 0) or 0
     is_death = "погиб" in title.lower()
 
-    # Estimated loss = victim's inventory plus equipped items.
-    items = [
+    # Prices are needed for the victim's loss and also for the killer's
+    # equipment shown on the card. Only the victim's items are included in
+    # the silver-loss calculation.
+    victim_items = [
         item for item in (victim.get("Inventory") or [])
         if isinstance(item, dict) and item_type(item)
     ]
-    items.extend(
+    victim_items.extend(
         item for item in (victim.get("Equipment") or {}).values()
         if isinstance(item, dict) and item_type(item)
     )
-    prices = fetch_market_prices(items)
+    killer_equipment = [
+        item for item in (killer.get("Equipment") or {}).values()
+        if isinstance(item, dict) and item_type(item)
+    ]
+    prices = fetch_market_prices(victim_items + killer_equipment)
     silver_value = sum(
         prices.get((item_type(item), item_quality(item)), 0) * safe_count(item)
-        for item in items
+        for item in victim_items
     )
     silver = format_silver(silver_value)
 
