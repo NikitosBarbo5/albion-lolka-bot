@@ -163,7 +163,7 @@ def make_card(event, guild_name="B_E_A_R_S"):
     participant_height = max(150, len(participants)*58 + 110)
     inventory_height = inv_rows*(inv_cell+inv_gap_y) + 115
     bottom_height = max(participant_height, inventory_height)
-    top_height = 730
+    top_height = 840
     height = top_height + bottom_height + 55
 
     image = Image.new("RGBA", (WIDTH, height), BG+(255,))
