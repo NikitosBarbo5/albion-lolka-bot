@@ -3,7 +3,7 @@ import urllib.parse
 import urllib.request
 import time
 from datetime import datetime
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 
 WIDTH = 1800
 BG = (18, 19, 22)
@@ -85,8 +85,9 @@ def item_icon(item, size=104):
             with urllib.request.urlopen(req, timeout=20) as response:
                 raw = response.read()
             icon = Image.open(io.BytesIO(raw)).convert("RGBA")
+            icon = ImageEnhance.Sharpness(icon).enhance(1.18)
             _ICON_CACHE[cache_key] = icon.copy()
-            icon.thumbnail((size, size))
+            icon.thumbnail((size, size), Image.Resampling.LANCZOS)
             return icon
         except Exception as error:
             last_error = error
@@ -99,8 +100,10 @@ def item_icon(item, size=104):
     return None
 
 def draw_slot(image, draw, x, y, item, size=112, show_price=True, price_override=None):
-    draw.rounded_rectangle((x, y, x + size, y + size), radius=7,
-                           fill=SLOT, outline=(91, 94, 101), width=2)
+    draw.rounded_rectangle((x, y, x + size, y + size), radius=9,
+                           fill=(18, 20, 23), outline=(104, 108, 116), width=2)
+    draw.rounded_rectangle((x+3, y+3, x+size-3, y+size-3), radius=7,
+                           fill=SLOT, outline=(48, 52, 59), width=1)
     icon = item_icon(item, size - 8)
     if icon:
         image.alpha_composite(icon, (x + (size-icon.width)//2, y + (size-icon.height)//2))
@@ -122,7 +125,11 @@ def draw_slot(image, draw, x, y, item, size=112, show_price=True, price_override
     # Put the price below the icon, never over the item artwork.
     if show_price and price is not None and price > 0:
         label = compact(price)
-        draw.text((x+size//2, y+size+2), label, font=font(12, True),
+        pill_w = max(42, int(draw.textlength(label, font=font(12, True))) + 16)
+        pill_x = x + (size-pill_w)//2
+        draw.rounded_rectangle((pill_x, y+size+1, pill_x+pill_w, y+size+22),
+                               radius=7, fill=(12, 13, 15), outline=(92, 76, 48), width=1)
+        draw.text((x+size//2, y+size+3), label, font=font(12, True),
                   fill=GOLD, anchor="mt")
 
 # Stable paper-doll positions: empty slots stay empty, so equipment never shifts.
@@ -367,12 +374,23 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None, prices=None):
     bottom_h = max(participants_h, loot_h)
     height = bottom_y + bottom_h + 52
 
+    # Subtle vertical gradient gives the card depth without reducing contrast.
     image = Image.new("RGBA", (WIDTH, height), BG+(255,))
+    pixels = image.load()
+    for yy in range(height):
+        t = yy / max(1, height-1)
+        shade = int(8 * (1-t))
+        color = (BG[0]+shade, BG[1]+shade, BG[2]+shade, 255)
+        for xx in range(WIDTH):
+            pixels[xx, yy] = color
     draw = ImageDraw.Draw(image)
 
     # Upper row: killer left, combat summary in the middle, victim right.
     draw.rounded_rectangle((24, top_y, WIDTH-24, top_y+top_h),
-                           radius=18, fill=PANEL_ALT, outline=BORDER, width=2)
+                           radius=20, fill=PANEL_ALT, outline=(91, 86, 70), width=2)
+    draw.rounded_rectangle((30, top_y+6, WIDTH-30, top_y+top_h-6),
+                           radius=16, outline=(48, 51, 56), width=1)
+    draw.line((55, top_y+3, WIDTH-55, top_y+3), fill=(125, 105, 68), width=2)
     draw.line((575, top_y+22, 575, top_y+top_h-22), fill=BORDER, width=2)
     draw.line((1225, top_y+22, 1225, top_y+top_h-22), fill=BORDER, width=2)
 
@@ -520,6 +538,11 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None, prices=None):
     draw.text((28, height-10),
               "Цены: свежие (до 24 ч.) sell listings AODP Europe; минимум по городам. Точное совпадение предмета и качества; без подстановки устаревших цен.",
               font=font(11), fill=(112, 115, 121), anchor="ls")
+    # Final light sharpening helps small UI text and downloaded item art survive
+    # Telegram/Lolka image resizing while keeping the original layout intact.
+    final_image = image.convert("RGB").filter(
+        ImageFilter.UnsharpMask(radius=1.2, percent=115, threshold=3)
+    )
     output = io.BytesIO()
-    image.convert("RGB").save(output, format="PNG", optimize=True)
+    final_image.save(output, format="PNG", optimize=True)
     return output.getvalue()
