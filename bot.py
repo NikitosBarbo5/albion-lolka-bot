@@ -39,7 +39,7 @@ def get_json(url):
 
 
 def get_event_pages(url, known_ids, max_pages=20):
-    """Загружает только события за текущие сутки, пока не встретит старые."""
+    """Загружает события за текущие сутки до границы текущего источника."""
     known_ids = {str(x) for x in known_ids}
     today = time.strftime("%Y-%m-%d", time.gmtime())
     collected = []
@@ -69,6 +69,8 @@ def get_event_pages(url, known_ids, max_pages=20):
             if event_day != today:
                 continue
 
+            # known_ids must contain IDs from this feed only. Global duplicate
+            # checks happen later and must not stop pagination for other feeds.
             if event_id in known_ids:
                 stop = True
                 break
@@ -282,7 +284,9 @@ def main():
                 ][:10]
                 continue
 
-            events = get_event_pages(player_url, previous | already_sent)
+            # Pagination boundary is source-local; global IDs only deduplicate
+            # after the feed has been read.
+            events = get_event_pages(player_url, previous)
 
             ids = []
             for event in events:
@@ -332,7 +336,8 @@ def main():
             ][:100]
         else:
             guild_url = f"{base}/events?guildId={urllib.parse.quote(guild_id)}"
-            events = get_event_pages(guild_url, previous | already_sent)
+            # Do not let IDs seen in personal feeds stop guild pagination.
+            events = get_event_pages(guild_url, previous)
             for event in events:
                 event_id = str(event.get("EventId", ""))
                 if not event_id:
