@@ -497,13 +497,13 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None, prices=None):
     )
     draw.text((cx, top_y+145), "СЛАВА", font=font(16, True),
               fill=MUTED, anchor="mm")
-    draw.text((cx, top_y+181), number(fame), font=font(42, True),
+    draw.text((cx, top_y+181), number(fame), font=font(30, True),
               fill=RED, anchor="mm")
     draw.text((cx, top_y+275), "СУМКА + ЭКИПИРОВКА", font=font(16, True),
               fill=MUTED, anchor="mm")
     bag_label = ("~" + compact(bag_value)) if bag_value else "Нет рыночных цен"
     draw.text((cx, top_y+315), bag_label,
-              font=font(34 if bag_value else 20, True),
+              font=font(42 if bag_value else 20, True),
               fill=(198, 204, 212), anchor="mm")
     coverage = f"Оценено предметов: {priced_items}/{len(bag_contents)}"
     draw.text((cx, top_y+354), coverage, font=font(12),
