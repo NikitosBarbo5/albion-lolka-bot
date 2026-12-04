@@ -40,5 +40,14 @@ jobs:
           git config user.name "Albion Bot"
           git config user.email "bot@users.noreply.github.com"
           git add state.json
-          git diff --cached --quiet || git commit -m "Update Albion event state"
+          if git diff --cached --quiet; then
+            echo "Состояние не изменилось"
+            exit 0
+          fi
+          git commit -m "Update Albion event state"
+
+          # Main may advance while the monitor is polling Albion.
+          # Rebase the state commit on top of the newest remote commit.
+          git fetch origin main
+          git rebase origin/main
           git push
