@@ -304,7 +304,7 @@ def item_quality(item):
         return 1
 
 def fetch_market_prices(items):
-    """Get fresh Europe sell listings, matched by exact item ID and quality."""
+    """Get Europe sell listings updated within the last 7 days, matched by exact item ID and quality."""
     import gzip
     import json
     from datetime import timezone
@@ -315,8 +315,8 @@ def fetch_market_prices(items):
         if isinstance(item, dict) and item_type(item)
     })
     prices = {}
-    # Use the lowest fresh sell listing across player cities: this is the
-    # current replacement cost, not a buy bid or a stale kill-event estimate.
+    # Use the lowest sell listing updated within 7 days across player cities.
+    # This widens coverage when some items have no listing updated in the last day.
     for offset in range(0, len(ids), 50):
         batch = ids[offset:offset + 50]
         url = (
@@ -355,7 +355,7 @@ def fetch_market_prices(items):
                     if seen.tzinfo is None:
                         seen = seen.replace(tzinfo=timezone.utc)
                     age_seconds = (datetime.now(timezone.utc) - seen.astimezone(timezone.utc)).total_seconds()
-                    if age_seconds < -300 or age_seconds > 24 * 60 * 60:
+                    if age_seconds < -300 or age_seconds > 7 * 24 * 60 * 60:
                         continue
                 except Exception:
                     continue
@@ -570,7 +570,7 @@ def make_card(event, guild_name="B_E_A_R_S", outcome=None, prices=None):
                   font=font(9), fill=MUTED, anchor="mt")
 
     draw.text((28, height-10),
-              "Цены: свежие (до 24 ч.) sell listings AODP Europe; минимум по городам. Точное совпадение предмета и качества; без подстановки устаревших цен.",
+              "by: NikitosBarbos  ·  Цены: sell listings AODP Europe за последние 7 дней; минимум по городам. Точное совпадение предмета и качества.",
               font=font(11), fill=(112, 115, 121), anchor="ls")
     # Final light sharpening helps small UI text and downloaded item art survive
     # Telegram/Lolka image resizing while keeping the original layout intact.
