@@ -161,7 +161,7 @@ def format_silver(value):
     if value is None or value <= 0:
         return None
     if value >= 1_000_000:
-        return f"{value / 1_000_000:.1f}".replace(".", ",").rstrip("0").rstrip(",") + "М"
+        return f"{value / 1_000_000:.1f}".rstrip("0").rstrip(".") + "М"
     if value >= 1_000:
         return f"{value / 1_000:.0f}к"
     return f"{int(round(value)):,}".replace(",", " ")
