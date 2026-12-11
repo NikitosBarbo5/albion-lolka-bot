@@ -1,4 +1,3 @@
-
 {
   "server": "europe",
   "players": [
@@ -7,10 +6,10 @@
       "id": "KfRv44QXTxazKVyJ6AmXNQ"
     }
   ],
-  "guild_id": "bnc8kN3oQ1uqIurq7tabTg",
-  "guild_name": "B_E_A_R_S",
-  "alliance_id": "loiCyM-zTtiRwX9GSpY-kg",
-  "alliance_name": "3AKOH",
+  "guild_id": "7Q5ytqRmRM-lyWm6hwvZRQ",
+  "guild_name": "cis hunters",
+  "alliance_id": "",
+  "alliance_name": "",
   "track_kills": true,
   "track_deaths": true,
   "track_guilds": true,
