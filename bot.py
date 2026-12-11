@@ -5,6 +5,7 @@ import urllib.parse
 import uuid
 import time
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from card import make_card, fetch_market_prices, safe_count, item_type, item_quality
 
@@ -371,6 +372,91 @@ def main():
             ))[:100]
 
         new_state["guild_sources"] = guild_sources
+
+        # The guild events feed is not a reliable source for member deaths:
+        # it primarily reports kills made by guild members. Poll each current
+        # member's personal deaths feed so deaths outside guild-vs-guild fights
+        # are also detected.
+        if config.get("track_deaths", True):
+            members_url = f"{base}/guilds/{guild_id}/members"
+            members = get_json(members_url)
+            if not isinstance(members, list):
+                raise RuntimeError("Unexpected guild members API response")
+
+            def load_member_deaths(member):
+                member_id = str(member.get("Id") or "")
+                if not member_id:
+                    return None
+                member_name = member.get("Name") or "Неизвестный игрок"
+                death_url = f"{base}/players/{member_id}/deaths"
+                member_events = get_json(death_url)
+                if not isinstance(member_events, list):
+                    raise RuntimeError(
+                        f"Unexpected deaths API response for {member_name}"
+                    )
+                return member_id, member_name, member_events
+
+            checked_members = 0
+            discovered_deaths = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                futures = [
+                    pool.submit(load_member_deaths, member)
+                    for member in members
+                    if member.get("Id")
+                ]
+                for future in as_completed(futures):
+                    result = future.result()
+                    if result is None:
+                        continue
+                    member_id, member_name, member_events = result
+                    checked_members += 1
+                    death_key = f"guild_member_deaths_{member_id}"
+                    previous_deaths = old_state.get(death_key)
+                    previous_ids = set(str(x) for x in (previous_deaths or []))
+                    current_ids = []
+
+                    for event in member_events:
+                        event_id = str(event.get("EventId") or "")
+                        if not event_id:
+                            continue
+                        current_ids.append(event_id)
+
+                        # On first observation, establish a baseline and do
+                        # not flood Lolka with the member's old death history.
+                        if previous_deaths is None:
+                            continue
+                        if event_id in previous_ids or event_id in already_sent:
+                            continue
+
+                        event_day = str(event.get("TimeStamp") or "")[:10]
+                        if event_day and event_day != time.strftime("%Y-%m-%d", time.gmtime()):
+                            continue
+
+                        victim = event.get("Victim") or {}
+                        victim_id = str(victim.get("Id") or "")
+                        victim_guild = str(victim.get("GuildId") or "")
+                        if victim_id and victim_id != member_id:
+                            continue
+                        if not victim_id and victim_guild != guild_id:
+                            continue
+
+                        title = f'❌ "{victim.get("Name") or member_name}" погиб!'
+                        found.setdefault(
+                            event_id,
+                            (event, *make_message(event, title))
+                        )
+                        discovered_deaths += 1
+
+                    # Keep a rolling window. If an API request fails, its
+                    # previous state is untouched and the next poll retries it.
+                    new_state[death_key] = list(dict.fromkeys(
+                        current_ids + (previous_deaths or [])
+                    ))[:20]
+
+            print(
+                f"Проверено участников гильдии на смерти: {checked_members}; "
+                f"новых смертей найдено: {discovered_deaths}"
+            )
 
     # Send each event once. State is saved only after successful sending.
     for event_id, (event, message, prices) in sorted(found.items()):
