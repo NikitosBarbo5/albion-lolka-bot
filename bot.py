@@ -227,6 +227,10 @@ def make_message(event, title):
 
 def main():
     config = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+    print(
+        "Режим отслеживания:",
+        "только гильдия" if not config.get("players") else "гильдия и отдельные персонажи"
+    )
 
     old_state = {}
     if STATE_FILE.exists():
